@@ -1,0 +1,31 @@
+export type ScenarioArea="happy_path"|"matching"|"race"|"recovery"|"delivery"|"privacy"|"risk"|"payments"|"time"|"merchant";
+export interface DemoScenario{readonly id:number;readonly slug:string;readonly title:string;readonly area:ScenarioArea;readonly expected:readonly string[];}
+export const DEMO_SCENARIOS:readonly DemoScenario[]=Object.freeze([
+ {id:1,slug:"happy-waiver",title:"Happy path with first-three commission waiver",area:"happy_path",expected:["commission_waived","captured_on_pickup","delivered"]},
+ {id:2,slug:"post-waiver",title:"Happy path after waiver",area:"happy_path",expected:["commission_12_percent","merchant_payout_net"]},
+ {id:3,slug:"decline-auto-substitute",title:"Merchant decline triggers substitute",area:"matching",expected:["offer_superseded","next_offer_selected"]},
+ {id:4,slug:"confirmation-selection-race",title:"Confirmation and selection race",area:"race",expected:["first_write_wins","late_event_ignored"]},
+ {id:5,slug:"late-confirmation",title:"Late merchant confirmation",area:"race",expected:["expired_offer_ignored","buyer_not_double_charged"]},
+ {id:6,slug:"no-offers-house-pick",title:"No offers routes to house pick",area:"matching",expected:["house_pick"]},
+ {id:7,slug:"no-match",title:"No merchant or house match",area:"matching",expected:["no_match","authorization_voided"]},
+ {id:8,slug:"photo-reject-swap",title:"Photo rejection produces swap",area:"recovery",expected:["awaiting_photo","replacement_photo"]},
+ {id:9,slug:"photo-reject-no-remedy",title:"Photo rejection without remedy",area:"recovery",expected:["cancelled","full_refund"]},
+ {id:10,slug:"auto-approve-reject-race",title:"Auto approval and reject race",area:"race",expected:["first_write_wins"]},
+ {id:11,slug:"miss-ready-by",title:"Missed ready-by offers accept-late or cancel",area:"recovery",expected:["buyer_choice","refund_available"]},
+ {id:12,slug:"courier-late",title:"Courier late refunds delivery fee",area:"delivery",expected:["delivery_fee_refund","courier_responsible"]},
+ {id:13,slug:"courier-damage",title:"Courier damage offers redelivery or refund",area:"delivery",expected:["redelivery","full_refund_available"]},
+ {id:14,slug:"webhook-ordering",title:"Duplicate and out-of-order webhooks",area:"race",expected:["idempotent","version_guarded"]},
+ {id:15,slug:"cancel-four-stages",title:"Cancellation at four stages",area:"payments",expected:["stage_policy","post_pickup_restricted"]},
+ {id:16,slug:"wrong-address",title:"Wrong address reattempt",area:"delivery",expected:["reattempt","buyer_responsible"]},
+ {id:17,slug:"recipient-unavailable",title:"Recipient unavailable safe drop",area:"delivery",expected:["leave_safe_when_authorized"]},
+ {id:18,slug:"block-repeat-privacy",title:"Recipient block and repeat request privacy",area:"privacy",expected:["no_match","indistinguishable_public_outcome","delayed_response"]},
+ {id:19,slug:"refusal-repeat-suspension",title:"Repeated refusal suspension",area:"risk",expected:["no_match","indistinguishable_public_outcome","delayed_response"]},
+ {id:20,slug:"fraud-review",title:"Fraud review",area:"risk",expected:["manual_review","no_capture"]},
+ {id:21,slug:"moderation",title:"Content moderation hold",area:"risk",expected:["manual_review","generic_public_failure"]},
+ {id:22,slug:"double-submit-refund",title:"Duplicate submit and refund",area:"payments",expected:["idempotent","single_refund"]},
+ {id:23,slug:"high-refund-approval",title:"High refund needs approval",area:"payments",expected:["manual_approval"]},
+ {id:24,slug:"cutoff-friday-dst",title:"Cutoff, Friday, and DST boundary",area:"time",expected:["timezone_aware","latest_time_preserved"]},
+ {id:25,slug:"pause-stale-template",title:"Merchant pause and stale templates",area:"merchant",expected:["merchant_filtered","template_filtered"]},
+ {id:26,slug:"analytics-privacy",title:"Workspace, token, and analytics privacy",area:"privacy",expected:["allowlist_only","no_pii","no_tokens"]},
+]);
+export function scenarioById(id:number):DemoScenario{const value=DEMO_SCENARIOS.find(x=>x.id===id);if(!value)throw new RangeError(`Unknown demo scenario: ${id}`);return value;}
