@@ -111,7 +111,7 @@ export function assessRequestSafety(input: {
   readonly moderationFlag: boolean;
   readonly receivedAt: string;
 }): SafetyDecision {
-  const receivedAt = parseIsoInstant(input.receivedAt, "receivedAt");
+  parseIsoInstant(input.receivedAt, "receivedAt");
   if (!Number.isFinite(input.fraudScore) || input.fraudScore < 0 || input.fraudScore > 1
       || !Number.isSafeInteger(input.priorRefusals) || input.priorRefusals < 0) return {route: "review"};
   // Review signals take priority, so cross-signal requests never disclose block/refusal state.
