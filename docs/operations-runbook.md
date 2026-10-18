@@ -50,15 +50,15 @@ Verify service zone, cutoff/calendar version, stock freshness, merchant pause/ca
 
 ### Merchant decline, stale stock or reservation race
 
-Release the reservation if held, mark the quote unavailable, and use bounded auto-substitution only when the sender pre-consented and the replacement does not worsen price/latest time. Otherwise refresh proposals. Repeated stale stock affects merchant quality gates.
+Before selection only, release the held reservation, mark the quote unavailable, and use bounded auto-substitution only when the sender pre-consented and the replacement does not worsen price/latest time. After selection, never auto-substitute: close/recover the selected order, release the authorization and committed reservation with no charge, and require a fresh sender selection. Repeated stale stock affects merchant quality gates.
 
 ### Late confirmation / missed ready-by
 
-Recompute feasibility using the stored business calendar/timezone and courier estimate. Ask the sender to accept a materially revised promise; silence is not consent. Cancel/refund under the matrix if infeasible or declined. Do not backdate confirmation or ready state.
+Recompute feasibility using the stored business calendar/timezone and courier estimate. Ask the sender to accept a materially revised promise; silence is not consent. Before pickup/capture, cancel and release authorization/reservation with no charge if infeasible or declined; after pickup/capture, issue the matrix full refund. Do not backdate confirmation or ready state.
 
 ### Packed-photo mismatch
 
-Compare packed version/components against the quote. A material substitution supersedes any approval. Offer repack or explicit acceptance. If no timely remedy, cancel/full refund. Preserve only minimum dispute evidence for the retention period.
+Compare packed version/components against the quote. A material substitution supersedes any approval. Offer repack or explicit acceptance. If no timely remedy before pickup, cancel and release authorization/reservation with no charge; if the breach is discovered after pickup/capture, issue the matrix full refund. Preserve only minimum dispute evidence for the retention period.
 
 ### Approval timer race
 
@@ -66,15 +66,15 @@ Inspect order and packed versions plus command audit. The first valid CAS transi
 
 ### Courier late / delivery exception / damage
 
-Determine custody from signed events and evidence. Protect perishable/safety constraints. Offer an accepted reroute/replacement only when feasible. Apply refund matrix promptly; partner fault allocation follows separately. For damage after pickup, default demo outcome is full refund/replacement review.
+Determine custody from signed events and evidence. Before pickup, a missed latest time or damage ends in courier cancellation plus authorization/reservation release and no charge unless the sender affirmatively accepts a revised ETA/repacked gift. After pickup/capture, a missed latest time or damage receives a full refund; a replacement occurs only with explicit sender acceptance, and courier/insurance allocation follows separately. If custody or capture is ambiguous, enter `RECOVERY_PENDING` and make no new money movement until reconciled.
 
 ### Wrong address
 
-Mask data in broad views. Before pickup, obtain sender correction and any explicit re-quote. After pickup, open delivery recovery; never disclose recipient or courier location beyond need. Platform validation error receives sender-protective treatment; sender-supplied error remains operator-reviewed in demo.
+Mask data in broad views. Before pickup, obtain sender correction and explicit re-quote/revised-promise consent or cancel and release authorization/reservation with no charge. After pickup, enter `RECOVERY_PENDING` while custody/reroute is established; make no new money movement, then issue a full demo refund if delivery cannot be completed. A platform validation error always receives a full post-capture refund or pre-capture release; never disclose recipient/courier location beyond need.
 
 ### Recipient block or refusal
 
-Stop dispatch or arrange safe return. Give the sender the same neutral message and a full refund in either case. Do not disclose the distinction/reason, solicit it, or create negative recipient scoring. Restrict the block preference and audit access.
+Use the same configured anti-enumeration delay and neutral sender copy whether the recipient block is found before selection, after authorization, or as a refusal. Pre-capture, stop work and release authorization/reservation with no charge; post-capture, arrange safe return and issue a full refund. The block is recipient-owned, excluded from sender export/correction/deletion, and removable only by verified recipient request or overriding legal obligation. Do not disclose the distinction/reason, solicit it, or create negative recipient scoring.
 
 ### Fraud / moderation / unsafe item
 
@@ -111,7 +111,7 @@ Pause further money movement, protect custody/customer recovery, and open reconc
 - Count orders by state and age; oldest per queue.
 - Outbox pending age/attempts and dead-letter reason.
 - Inbound unprocessed/signature-failed/duplicate count.
-- Reservations expired-but-held; selected-without-consumed count (must be zero).
+- Reservations expired-but-held; selected-without-committed and terminal-state-transition counts (must be zero).
 - Approved orders by packed-version mismatch (must be zero).
 - Picked-up without capture/recovery; captured without pickup (latter must be zero).
 - Unbalanced ledger transactions (must be zero).
