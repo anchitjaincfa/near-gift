@@ -149,7 +149,7 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
     const initial = attempt();
     const current = approvedPhoto(initial);
     const replacement = attempt("replacement", 2);
-    expect(decidePhoto(current, 2, replacement, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:02:00Z"}, "2026-10-16T17:05:00Z").reason).toBe("attempt_mismatch");
+    expect(decidePhoto(current, 2, replacement, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:02:00Z"}, "2026-10-16T17:05:00Z")).toMatchObject({accepted: false, reason: "attempt_mismatch"});
     const base = {attempt: initial, orderStatus: "approved" as const, photoDecision: current, paymentStatus: "authorized" as const, requestStatus: "selected" as const};
     expect(dispatchAllowed({...base, attempt: {...initial, orderId: "other" as any}})).toBe(false);
     expect(dispatchAllowed({...base, attempt: {...initial, attempt: 2}})).toBe(false);
