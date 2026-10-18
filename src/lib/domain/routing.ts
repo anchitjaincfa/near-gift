@@ -1,30 +1,25 @@
-import {CURATION_FEE_CENTS, DELIVERY_FEE_CENTS, assertCents} from "./money";
+import {CURATION_FEE_CENTS, DELIVERY_FEE_CENTS, assertCents, parseIsoInstant} from "./money";
+import {projectPublicOutcome, type PublicOutcome} from "./privacy";
 import {evaluateServiceWindow} from "./time";
 import type {MerchantAvailability, VersionedTemplate} from "./types";
 
 export type RouteCode =
   | "merchant_offers" | "house_pick" | "no_match" | "manual_review"
-  | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe"
-  | "redelivery";
+  | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe" | "redelivery";
 export interface RoutingDecision {
   readonly code: RouteCode;
   readonly publicExplanation: string;
-  readonly notBefore?: string;
-  /** Server-only diagnostics: always remove with toPublicRoutingDecision. */
+  readonly receivedAt?: string;
   readonly internalReasons: readonly string[];
-  /** Server-only identifiers: always remove with toPublicRoutingDecision. */
   readonly eligibleMerchantIds: readonly string[];
 }
-export interface PublicRoutingDecision {
-  readonly code: RouteCode;
-  readonly explanation: string;
-  readonly notBefore?: string;
-}
-export function toPublicRoutingDecision(decision: RoutingDecision): PublicRoutingDecision {
-  return Object.freeze({
-    code: decision.code, explanation: decision.publicExplanation,
-    ...(decision.notBefore ? {notBefore: decision.notBefore} : {}),
-  });
+export function toPublicRoutingDecision(decision: RoutingDecision): PublicOutcome {
+  if (decision.code === "no_match") {
+    if (!decision.receivedAt) throw new Error("no-match route requires receivedAt");
+    return projectPublicOutcome({kind: "no_match", receivedAt: decision.receivedAt});
+  }
+  const code = decision.code === "manual_review" ? "house_pick" : decision.code;
+  return projectPublicOutcome({kind: "route", code, message: decision.publicExplanation});
 }
 export interface MatchCandidate {
   readonly availability: MerchantAvailability;
@@ -40,20 +35,18 @@ export interface RouteRequestInput {
   readonly budgetCents: number;
   readonly housePickAvailable: boolean;
 }
-const NO_MATCH_MESSAGE = "No suitable same-day option is available for this request.";
-function delayedNoMatch(now: number, reasons: readonly string[]): RoutingDecision {
+function delayedNoMatch(receivedAt: string, reasons: readonly string[]): RoutingDecision {
   return {
-    code: "no_match", publicExplanation: NO_MATCH_MESSAGE,
-    notBefore: new Date(now + 20_000).toISOString(),
-    internalReasons: reasons, eligibleMerchantIds: [],
+    code: "no_match",
+    publicExplanation: "No suitable same-day option is available for this request.",
+    receivedAt, internalReasons: reasons, eligibleMerchantIds: [],
   };
 }
 export function routeRequest(input: RouteRequestInput): RoutingDecision {
-  const now = Date.parse(input.nowIso);
-  const latest = Date.parse(input.latestAcceptableAt);
+  const now = parseIsoInstant(input.nowIso, "nowIso");
+  const latest = parseIsoInstant(input.latestAcceptableAt, "latestAcceptableAt");
   const budget = assertCents(input.budgetCents, "budgetCents");
-  if (!Number.isFinite(now) || !Number.isFinite(latest)) throw new RangeError("request timestamps must be ISO-8601");
-  if (latest <= now) return delayedNoMatch(now, ["latest_time_elapsed"]);
+  if (latest <= now) return delayedNoMatch(input.nowIso, ["latest_time_elapsed"]);
   const reasons: string[] = [];
   const eligible = input.candidates.filter(({availability, template, distanceMiles, tagScore, estimatedDeliveryAt}) => {
     if (availability.paused) { reasons.push("merchant_paused"); return false; }
@@ -70,14 +63,16 @@ export function routeRequest(input: RouteRequestInput): RoutingDecision {
     } catch {
       reasons.push("price_invalid"); return false;
     }
-    const eta = Date.parse(estimatedDeliveryAt);
-    if (!Number.isFinite(eta) || eta < now || eta > latest) {
-      reasons.push("outside_delivery_window"); return false;
+    let eta: number;
+    let updatedAt: number;
+    try {
+      eta = parseIsoInstant(estimatedDeliveryAt, "estimatedDeliveryAt");
+      updatedAt = parseIsoInstant(template.updatedAt, "template.updatedAt");
+    } catch {
+      reasons.push("time_invalid"); return false;
     }
-    const updatedAt = Date.parse(template.updatedAt);
-    if (!Number.isFinite(updatedAt) || now - updatedAt > 30 * 86_400_000) {
-      reasons.push("template_stale"); return false;
-    }
+    if (eta < now || eta > latest) { reasons.push("outside_delivery_window"); return false; }
+    if (now - updatedAt > 30 * 86_400_000) { reasons.push("template_stale"); return false; }
     try {
       if (!evaluateServiceWindow(new Date(now), availability.timezone, availability.cutoffLocalTime).open) {
         reasons.push("merchant_closed"); return false;
@@ -98,7 +93,7 @@ export function routeRequest(input: RouteRequestInput): RoutingDecision {
     code: "house_pick", publicExplanation: "We can prepare a curated backup option.",
     internalReasons: [...reasons, "no_eligible_merchant_offer"], eligibleMerchantIds: [],
   };
-  return delayedNoMatch(now, [...reasons, "house_pick_unavailable"]);
+  return delayedNoMatch(input.nowIso, [...reasons, "house_pick_unavailable"]);
 }
 export function routeDeliveryException(input: {
   readonly cause: "late" | "damage" | "wrong_address" | "recipient_unavailable";
