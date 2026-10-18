@@ -24,6 +24,8 @@ const STATES = [
   "picked_up", "en_route_dropoff", "delivered", "delivery_exception", "reattempt_scheduled",
   "left_safe", "cancelled",
 ] as const;
+const PAYMENT_STATES = ["none", "authorization_pending", "authorized", "capture_pending", "captured", "voided", "partially_refunded", "refunded", "failed"] as const;
+const DELIVERY_STATES = ["unassigned", "assigned", "en_route_pickup", "picked_up", "en_route_dropoff", "delivered", "delivery_exception", "reattempt_scheduled", "left_safe", "cancelled"] as const;
 const REASONS = [
   "buyer_cancel", "merchant_declined", "merchant_missed_ready_by", "photo_rejected",
   "courier_late", "courier_damaged", "wrong_address", "recipient_unavailable",
@@ -56,6 +58,10 @@ export function sanitizeAnalytics(
   const allowed = new Set<string>(ANALYTICS_SCHEMA[eventName]);
   const properties: Record<string, AnalyticsPrimitive> = {};
   for (const [key, value] of Object.entries(input)) {
+    if ((key === "from" || key === "to") && eventName === "payment_state_changed"
+        && !PAYMENT_STATES.includes(value as typeof PAYMENT_STATES[number])) continue;
+    if ((key === "from" || key === "to") && eventName === "delivery_state_changed"
+        && !DELIVERY_STATES.includes(value as typeof DELIVERY_STATES[number])) continue;
     const validate = fieldValidators[key];
     if (allowed.has(key) && validate?.(value)) properties[key] = value;
   }
