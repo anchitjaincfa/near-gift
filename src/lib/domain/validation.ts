@@ -7,7 +7,7 @@ export function validateGiftRequest(value: GiftRequest): GiftRequest {
   assertCents(value.budgetCents, "request.budgetCents");
   const created = parseIsoInstant(value.createdAt, "request.createdAt");
   if (parseIsoInstant(value.latestAcceptableAt, "request.latestAcceptableAt") <= created) {
-    throw new RangeError("latestAcceptableAt must follow createdAt");
+    throw new DomainError("entity_invariant_failed", "latestAcceptableAt must follow createdAt");
   }
   return value;
 }
@@ -45,7 +45,7 @@ export function validatePayment(value: Payment): Payment {
   assertCents(value.capturedCents, "payment.capturedCents");
   assertCents(value.refundedCents, "payment.refundedCents");
   if (value.capturedCents > value.authorizedCents || value.refundedCents > value.capturedCents) {
-    throw new RangeError("payment amounts violate authorization/capture/refund caps");
+    throw new DomainError("entity_invariant_failed", "payment amounts violate authorization/capture/refund caps");
   }
   return value;
 }
@@ -59,7 +59,7 @@ export function validateRefund(value: Refund): Refund {
   assertCents(value.amountCents, "refund.amountCents");
   parseIsoInstant(value.createdAt, "refund.createdAt");
   if (!/^idem_[a-zA-Z0-9_-]{4,100}$/.test(value.idempotencyKey)) {
-    throw new RangeError("refund idempotencyKey is invalid");
+    throw new DomainError("entity_invariant_failed", "refund idempotencyKey is invalid");
   }
   return value;
 }
