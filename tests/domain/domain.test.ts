@@ -275,6 +275,10 @@ describe("settlement state, idempotency, and cancellation policy", () => {
       existingRefunds: [pending], existingSettlements: [],
     })).toEqual({kind: "rejected", reason: "exceeds_captured_balance"});
   });
+  it("uses the fixed manual approval boundary", () => {
+    expect(decideRefund({cause: "platform_failure", quote: quote(3, 17_899), paymentStatus: "captured"}).requiresManualApproval).toBe(false);
+    expect(decideRefund({cause: "platform_failure", quote: quote(3, 17_900), paymentStatus: "captured"}).requiresManualApproval).toBe(true);
+  });
   it("derives cancellation cause from current aggregate state", () => {
     expect(cancellationRefundCause({requestStatus: "offers_ready"})).toBe("buyer_cancel_before_selection");
     expect(cancellationRefundCause({
