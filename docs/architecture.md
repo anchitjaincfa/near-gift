@@ -21,7 +21,7 @@ NearGift is a multi-sided workflow: sender, merchant, operator, courier, and rec
 Browser -> authenticated API -> authorization + policy -> domain command
         -> DB transaction (state/version + audit + ledger? + outbox)
         -> response projection
-Worker  -> claims outbox -> fake/live adapter -> records delivery attempt
+Worker  -> claims outbox -> fake or payment-sandbox adapter -> records delivery attempt
 Inbound -> authenticate/signature -> append inbox event -> dedupe/order policy
         -> domain command -> DB transaction -> projection
 ```
@@ -39,7 +39,7 @@ Environments:
 - Vercel Preview: per-branch deployment and dedicated demo workspace; reset is privileged and auditable.
 - Vercel Production target: stable demo hosting only, forced to `APP_MODE=demo`, synthetic data and fake providers.
 - Staging: separate project with production-shaped dependencies and payment-provider sandbox feasibility only; messaging/courier remain fake.
-- Live: no project/environment exists; existing services reject `APP_MODE=live`/`production` at startup before binding a port. A separate project may be created only after pilot gates and ADR-001 are resolved.
+- Live: no project/environment or workspace mode exists. Typed config/schema rejects `live|production` at build, and every serverless module rejects it at function load before handler export; startup repeats the guard. A separate project may be created only after pilot gates and ADR-001 are resolved.
 
 ## Transaction boundary
 
@@ -75,7 +75,7 @@ A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates
 
 ### Fulfillment
 
-Order state and fulfillment checkpoints are separate but coordinated. Selecting an active quote atomically creates the order in `PENDING_AUTHORIZATION` and commits the reservation; successful authorization is required before `PENDING_MERCHANT_CONFIRM`. An authorization decline closes the order and releases the reservation with no capture/refund. Merchant confirm, mandatory packed-photo approval, pickup, and delivery each require expected versions. Substitution creates a new packed-item disclosure and explicit approval unless the policy classifies it as immaterial and pre-consented.
+Order fulfillment, money, provider projection, and recovery overlay are orthogonal but coordinated. Selecting an active quote atomically creates the order in `PENDING_AUTHORIZATION` and commits the reservation; successful authorization is required before `PENDING_MERCHANT_CONFIRM`. Decline, merchant decline, or confirmation expiry uses durable `RELEASE_PENDING` and can return the request to valid proposals. Merchant confirm and mandatory packed-photo approval require expected versions. `PICKUP_VERIFIED` retains merchant custody and starts `CAPTURE_PENDING`; provider capture success records immutable `captured_at` before `PICKED_UP`. `DELIVERED` requires that checkpoint. Post-capture `REFUND_PENDING/REFUNDED` never erases or terminates fulfillment; delivery/return/disposal records physical truth.
 
 ### Money
 
