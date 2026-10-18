@@ -1,3 +1,4 @@
+import {DomainError} from "./errors";
 import {assertVersion, parseIsoInstant} from "./money";
 import type {
   Actor, DeliveryStatus, GiftRequestStatus, MerchantAskStatus, OfferStatus,
@@ -106,7 +107,7 @@ export function decideEvent(
 }
 export function compareAndSetVersion(currentVersion: number, decision: EventDecision): number {
   if (decision.kind !== "apply" || currentVersion !== decision.expectedCurrentVersion) {
-    throw new Error("version_conflict");
+    throw new DomainError("version_conflict");
   }
   return decision.nextVersion;
 }
