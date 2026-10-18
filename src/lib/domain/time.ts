@@ -1,3 +1,4 @@
+import {DomainError} from "./errors";
 export interface ServiceWindowDecision {
   readonly open: boolean;
   readonly localWeekday: string;
@@ -9,11 +10,11 @@ export function evaluateServiceWindow(
   closedWeekdays: readonly string[] = ["Sun"],
 ): ServiceWindowDecision {
   const match = /^(\d{2}):(\d{2})$/.exec(cutoffLocalTime);
-  if (!match) throw new RangeError("cutoffLocalTime must be HH:mm");
+  if (!match) throw new DomainError("entity_invariant_failed", "cutoffLocalTime must be HH:mm");
   const cutoffHour = Number(match[1]);
   const cutoffMinute = Number(match[2]);
   if (cutoffHour > 23 || cutoffMinute > 59 || !Number.isFinite(now.getTime())) {
-    throw new RangeError("invalid service-window input");
+    throw new DomainError("entity_invariant_failed", "invalid service-window input");
   }
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone, weekday: "short", hour: "2-digit", minute: "2-digit",
