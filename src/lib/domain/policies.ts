@@ -54,8 +54,8 @@ export function decideMissedReadyBy(
 ): ReadyByDecision {
   if (choice === "cancel") return {route: "cancel_and_refund"};
   const proposed = Date.parse(newReadyBy ?? "");
-  const latest = latestAcceptableAt ? Date.parse(latestAcceptableAt) : Infinity;
-  if (!Number.isFinite(proposed) || !Number.isFinite(latest) || proposed > latest) {
+  const latest = latestAcceptableAt ? Date.parse(latestAcceptableAt) : undefined;
+  if (!Number.isFinite(proposed) || (latest !== undefined && (!Number.isFinite(latest) || proposed > latest))) {
     throw new RangeError("newReadyBy must be valid and no later than latestAcceptableAt");
   }
   return {route: "accept_late", newReadyBy: newReadyBy!};
