@@ -40,7 +40,7 @@ V1 does not include nationwide coverage, open-ended chat-based concierge sourcin
 6. Selection atomically creates the order in `PENDING_AUTHORIZATION` and commits its reservation. Fake authorization must succeed before transition to `PENDING_MERCHANT_CONFIRM`. A decline closes the order, releases the reservation, and returns the sender to currently valid proposals; because no capture occurred this is an authorization release/no charge, never a refund. Later capture, failure, release, and post-capture refund remain separately modeled.
 7. The merchant packs the selected version and uploads a packed photo. Material substitutions require explicit re-approval.
 8. Sender approves, or the configured timer auto-approves only when policy permits. Approval and merchant actions use compare-and-swap state transitions.
-9. Courier pickup transfers custody; successful pickup triggers capture in the proposed sequence. Delivery records evidence without exposing it broadly.
+9. Courier `PICKUP_VERIFIED` checks courier, gift and approval while custody remains with the merchant; it triggers fake capture. Only capture success transfers custody to `PICKED_UP`. Delivery/return records the physical outcome independently from any later refund.
 10. Recovery handles late, damaged, refused, blocked, wrong-address, no-remedy, and payment/webhook anomalies. The ledger stays balanced and auditable.
 11. Retention may keep a sender-entered occasion type and calendar date for sender convenience only with consent; it is not a recipient date of birth and may not be enriched into a recipient profile. Recipient traits, address, notes, photos, and courier evidence expire on stricter schedules and are never used to train models.
 
