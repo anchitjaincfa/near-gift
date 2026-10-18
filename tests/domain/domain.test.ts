@@ -145,6 +145,21 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
       requestStatus: "completed",
     })).toBe(false);
   });
+  it("ignores malicious extra binding keys and rejects an unknown source", () => {
+    const target = attempt();
+    const malicious: any = {
+      decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:04:00Z",
+      orderId: "other_order", attempt: 99, kind: "replacement", photoRef: "photo_other",
+    };
+    const result = decidePhoto(undefined, 1, target, malicious, "2026-10-16T17:05:00Z");
+    expect(result.value).toMatchObject({
+      orderId: target.orderId, attempt: target.attempt, kind: target.kind,
+      photoRef: target.photoRef, decision: "approved", source: "buyer", version: 2,
+    });
+    expect(() => decidePhoto(undefined, 1, target, {
+      decision: "approved", source: "system", decidedAt: "2026-10-16T17:04:00Z",
+    } as any, "2026-10-16T17:05:00Z")).toThrow(expect.objectContaining({code: "entity_invariant_failed"}));
+  });
   it("rejects stale current decisions and isolates every photo binding field", () => {
     const initial = attempt();
     const stale = approvedPhoto(initial);
