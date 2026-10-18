@@ -1,5 +1,5 @@
-import {assertCents,type Quote} from "./money";
-import type {Actor,Payment,Refund,ResponsibleParty} from "./types";
+import {assertCents, type Quote} from "./money";
+import type {Actor, Payment, QuoteId, Refund, ResponsibleParty} from "./types";
 
 export type RefundCause =
   | "buyer_cancel_before_selection" | "buyer_cancel_before_confirmation"
@@ -8,8 +8,11 @@ export type RefundCause =
   | "photo_rejected_no_remedy" | "courier_late" | "courier_damaged"
   | "wrong_address" | "recipient_unavailable" | "no_match"
   | "platform_failure" | "fraud_rejected";
-export type RefundRemedy = "none" | "void" | "refund" | "partial_refund" | "reattempt" | "redelivery";
+export type RefundRemedy =
+  | "none" | "void_authorization" | "refund_capture" | "partial_refund"
+  | "reattempt" | "redelivery";
 export interface RefundDecision {
+  readonly quoteId: QuoteId;
   readonly refundable: boolean;
   readonly amountCents: number;
   readonly itemRefundCents: number;
@@ -37,22 +40,27 @@ export function decideRefund(input: RefundInput): RefundDecision {
   ): RefundDecision => {
     const amountCents = itemRefundCents + curationRefundCents + deliveryRefundCents;
     return Object.freeze({
-      refundable: amountCents > 0, amountCents, itemRefundCents,
-      curationRefundCents, deliveryRefundCents, responsibleParty,
-      requiresManualApproval: amountCents >= threshold, remedy, reasonCode: input.cause,
+      quoteId: quote.id,
+      refundable: input.paymentCaptured && amountCents > 0,
+      amountCents, itemRefundCents, curationRefundCents, deliveryRefundCents,
+      responsibleParty,
+      requiresManualApproval: input.paymentCaptured && amountCents >= threshold,
+      remedy, reasonCode: input.cause,
     });
   };
   const full = (): RefundDecision => result(
     item, quote.curationFeeCents, quote.deliveryFeeCents,
     input.cause.startsWith("merchant_") ? "merchant" : "platform",
-    input.paymentCaptured ? "refund" : "void",
+    input.paymentCaptured ? "refund_capture" : "void_authorization",
   );
   switch (input.cause) {
-    // Before pickup nothing was captured, so partial retention would contradict a full auth void.
     case "buyer_cancel_before_selection":
     case "buyer_cancel_before_confirmation":
     case "buyer_cancel_before_pickup":
-      return result(item, quote.curationFeeCents, quote.deliveryFeeCents, "buyer", input.paymentCaptured ? "refund" : "void");
+      return result(
+        item, quote.curationFeeCents, quote.deliveryFeeCents, "buyer",
+        input.paymentCaptured ? "refund_capture" : "void_authorization",
+      );
     case "buyer_cancel_after_pickup":
       return result(0, 0, 0, "buyer", "none");
     case "merchant_declined":
@@ -67,7 +75,7 @@ export function decideRefund(input: RefundInput): RefundDecision {
       return result(0, 0, quote.deliveryFeeCents, "courier", "partial_refund");
     case "courier_damaged":
       return input.damageResolution === "refund"
-        ? result(item, quote.curationFeeCents, quote.deliveryFeeCents, "courier", "refund")
+        ? result(item, quote.curationFeeCents, quote.deliveryFeeCents, "courier", "refund_capture")
         : result(0, 0, 0, "courier", "redelivery");
     case "wrong_address":
     case "recipient_unavailable":
@@ -79,8 +87,10 @@ export function mayApproveRefund(decision: RefundDecision, actor: Actor): boolea
 }
 export type RefundApplication =
   | {readonly kind: "duplicate"; readonly refund: Refund}
-  | {readonly kind: "rejected"; readonly reason: "exceeds_captured_balance" | "manual_approval_required"}
-  | {readonly kind: "create"; readonly amountCents: number; readonly nextRefundedCents: number};
+  | {readonly kind: "conflict"; readonly reason: "idempotency_key_reused"}
+  | {readonly kind: "rejected"; readonly reason: "quote_mismatch" | "exceeds_captured_balance" | "manual_approval_required" | "no_monetary_settlement" | "payment_not_voidable"}
+  | {readonly kind: "void"; readonly amountCents: number; readonly expectedPaymentVersion: number}
+  | {readonly kind: "create"; readonly amountCents: number; readonly nextRefundedCents: number; readonly expectedPaymentVersion: number};
 
 export function decideRefundApplication(input: {
   readonly payment: Payment;
@@ -90,7 +100,29 @@ export function decideRefundApplication(input: {
   readonly approvedBy?: Actor;
 }): RefundApplication {
   const duplicate = input.existingRefunds.find(item => item.idempotencyKey === input.idempotencyKey);
-  if (duplicate) return {kind: "duplicate", refund: duplicate};
+  if (duplicate) {
+    return duplicate.paymentId === input.payment.id
+        && duplicate.quoteId === input.decision.quoteId
+        && duplicate.amountCents === input.decision.amountCents
+      ? {kind: "duplicate", refund: duplicate}
+      : {kind: "conflict", reason: "idempotency_key_reused"};
+  }
+  if (input.payment.quoteId !== input.decision.quoteId) {
+    return {kind: "rejected", reason: "quote_mismatch"};
+  }
+  if (input.decision.remedy === "void_authorization") {
+    if (input.payment.status !== "authorized"
+        || input.decision.amountCents !== input.payment.authorizedCents) {
+      return {kind: "rejected", reason: "payment_not_voidable"};
+    }
+    return {
+      kind: "void", amountCents: input.payment.authorizedCents,
+      expectedPaymentVersion: input.payment.version,
+    };
+  }
+  if (!input.decision.refundable || input.decision.amountCents === 0) {
+    return {kind: "rejected", reason: "no_monetary_settlement"};
+  }
   if (input.decision.requiresManualApproval && input.approvedBy !== "platform") {
     return {kind: "rejected", reason: "manual_approval_required"};
   }
@@ -98,5 +130,9 @@ export function decideRefundApplication(input: {
   if (amount > input.payment.capturedCents - input.payment.refundedCents) {
     return {kind: "rejected", reason: "exceeds_captured_balance"};
   }
-  return {kind: "create", amountCents: amount, nextRefundedCents: input.payment.refundedCents + amount};
+  return {
+    kind: "create", amountCents: amount,
+    nextRefundedCents: input.payment.refundedCents + amount,
+    expectedPaymentVersion: input.payment.version,
+  };
 }
