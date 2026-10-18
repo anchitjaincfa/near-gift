@@ -2,7 +2,7 @@
 
 NearGift is a reviewed demo of a same-day local gift curation marketplace for remote and time-poor senders. A sender shares recipient traits, occasion, budget, delivery location, and latest time; eligible local shops return up to three ready-to-pack proposals with a photo, exact price, rationale, and ETA. The selected shop confirms and packs the gift, the sender approves the packed photo, and a courier completes delivery.
 
-> **Demo only:** this repository must not move money, send live messages, dispatch real couriers, or accept real recipient data. Live operation is blocked on legal, tax, payment, messaging/10DLC, courier, fraud, insurance, safety, privacy, accessibility, and operations gates.
+> **Demo only:** this repository must not move money, send live messages, dispatch real couriers, or accept real recipient data. The stable URL may use Vercel’s Production hosting target only with `APP_MODE=demo`; no separate live project exists. Live operation is blocked on legal, tax, payment, messaging/10DLC, courier, fraud, insurance, safety, privacy, accessibility, and operations gates.
 
 ## Product constants
 
@@ -12,8 +12,8 @@ NearGift is a reviewed demo of a same-day local gift curation marketplace for re
 - Merchant commission: 12%; first three completed merchant orders waived.
 - Supply model: versioned ready templates, daily stock checks, business calendars, reservations, immutable quotes.
 - Trust checkpoint: sender review of the exact packed gift photo.
-- Proposed money sequence: payment-method setup/readiness → authorization → capture at verified courier pickup, modeled by a fake ledger and still subject to provider/counsel review.
-- Recipient block or refusal: the same neutral sender message and full refund, without adverse recipient scoring.
+- Proposed money sequence: payment-method setup/readiness → sender selection creates `PENDING_AUTHORIZATION` → authorize → merchant confirmation/packing → capture at verified courier pickup. The demo uses a fake ledger; pre-capture exits release authorization and are not refunds.
+- Recipient block or refusal: the same delay and neutral sender message; pre-capture authorization release/no charge or post-capture full refund. A block is recipient-owned and excluded from sender export/correction/deletion.
 
 ## Documentation
 
