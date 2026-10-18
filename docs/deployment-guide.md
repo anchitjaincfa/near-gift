@@ -6,10 +6,10 @@ Deploy a private, synthetic-data demo to Vercel/managed dependencies without ena
 
 ## Environment model
 
-- `preview`: one deployment per PR/branch; isolated demo workspace/data namespace; fake providers; automatic expiry.
-- `demo`: stable reviewed URL; synthetic seed set; fake providers; controlled reset and fake clock; password/SSO access where available.
-- `staging`: production-shaped services with provider sandboxes only; not for real recipients/orders.
-- `production`: absent or locked by protected environment until every live-pilot gate and ADR-001 is resolved.
+- `preview`: Vercel Preview deployment per PR/branch; isolated demo workspace/data namespace; fake providers; automatic expiry.
+- `demo`: the Vercel **Production deployment target** hosts the stable reviewed URL, but runtime `APP_MODE=demo`; it uses synthetic seeds, fake providers, controlled reset/fake clock, and access control. “Production” in Vercel means stable hosting only, never live commerce.
+- `staging`: production-shaped dependencies may prove payment feasibility in a payment-provider sandbox only. Messaging and courier remain fake; no real recipients/orders.
+- `live`: no Vercel project, deployment environment, domain, credentials, database, or provider connection exists. A future live system must be a separately created project after every gate and ADR-001 are resolved.
 
 Each environment uses distinct database, object prefix/bucket, cache namespace, auth audience, encryption/secrets, analytics destination and webhook secret. A runtime `APP_MODE`/equivalent is allowlisted. Unknown or inconsistent configuration fails startup. Demo banners and metadata must be unmistakable.
 
@@ -21,7 +21,7 @@ Each environment uses distinct database, object prefix/bucket, cache namespace, 
 - Worker/queue/timer runtime; do not rely on request handlers for durable timers.
 - Error/metrics/log service configured with allowlisted fields and environment separation.
 
-Use provider fakes in preview/demo. If staging provider sandboxes are later added, use separate restricted credentials and recipient allowlists.
+Use provider fakes in preview/demo. Before ADR-001 is resolved, staging may add only a restricted payment-provider sandbox for technical feasibility. SMS/email and courier integrations remain fake; no real contact or dispatch is allowed.
 
 ## GitHub and CI controls
 
@@ -52,7 +52,7 @@ Names are illustrative; values belong in Vercel/managed secret stores, never Git
 - Crypto: field-encryption KMS key references, not raw keys when avoidable.
 - Observability: DSN/write-only keys, sampling and redaction policy.
 - Provider adapters: explicit `fake`; scenario control secret scoped to demo controller.
-- Feature flags: production money/message/courier flags forced false outside a protected live environment.
+- Feature flags: money/message/courier live flags do not exist in preview/demo; staging exposes only payment sandbox mode. `APP_MODE=demo` is mandatory for the Vercel Production target.
 
 Startup validates mutually consistent mode/provider/database/workspace configuration. A CI test scans output/client source maps for server secrets.
 
@@ -96,6 +96,6 @@ Confirm health/readiness, release SHA and migrations; workspace isolation; worke
 
 Provide narrowly scoped flags for new request intake, merchant asks, selection/authorization, merchant confirm, courier assignment, pickup/capture and notifications. Safety/refund/support access must remain available when intake is off. Demo has an immediate global provider egress deny. Rollback application artifact only when schema-compatible; otherwise use forward fix. Record actor, reason, time and impact for every switch.
 
-## Production prohibition
+## Live-system prohibition
 
-A Vercel URL is a demo, not a pilot. Do not add live secrets, remove synthetic-only labels, accept real recipient data, invite real merchants/couriers, or enable money/messages because deployment succeeds. Production creation/promotion requires the signed pilot-gate evidence, resolved ADR-001, security/privacy approval and an operational go/no-go.
+The stable Vercel URL is hosted on Vercel’s Production target while running `APP_MODE=demo`; it is not a pilot or live system. No live Vercel project currently exists. Do not add live secrets, remove synthetic-only labels, accept real recipient data, invite real merchants/couriers, send real SMS/email, or dispatch couriers because deployment succeeds. A separate live project may be created only after signed pilot-gate evidence, resolved ADR-001, security/privacy approval and an operational go/no-go.
