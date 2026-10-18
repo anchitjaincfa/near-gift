@@ -1,12 +1,589 @@
-"use client";import {useState} from "react";
-type V="home"|"request"|"matches"|"tracker"|"merchant"|"ops";type S="success"|"no-match"|"photo-reject"|"courier-delay"|"refund"|"block";
-const nav:[V,string][]=[["home","Discover"],["request","Request"],["matches","Matches"],["tracker","Track"],["merchant","Merchant"],["ops","Ops"]],sc:[S,string,V][]=[["success","Happy path","home"],["no-match","No match","matches"],["photo-reject","Photo rejected","merchant"],["courier-delay","Courier delay","tracker"],["refund","Refund","ops"],["block","Safety block","ops"]];
-const gifts=[["Juniper Clay House","Indigo morning ritual",96,"◒","blue"],["Field Note Studio","Little blue garden",82,"✦","green"],["Common Table","Slow Sunday set",118,"⌁","rust"]] as const;
-function Fees({p}:{p:number}){let t=Number(((p+21)*.0875).toFixed(2));return <dl>{[["Gift","$"+p.toFixed(2)],["Curation","$9.00"],["Delivery","$12.00"],["Demo tax","$"+t.toFixed(2)],["Total","$"+(p+21+t).toFixed(2)]].map(x=><div key={x[0]}><dt>{x[0]}</dt><dd>{x[1]}</dd></div>)}</dl>}const Metric=({n,l}:{n:string;l:string})=><div className="metric"><b>{n}</b><small>{l}</small></div>;
-function Home({go}:{go:(v:V)=>void}){return <main id="main"><section className="hero"><div><p className="eyebrow">A Saturday birthday, solved</p><h1>A gift that feels found, not fetched.</h1><p>Tell us who they are. Nearby makers propose thoughtful gifts. We wrap and deliver today.</p><button className="primary" onClick={()=>go("request")}>Start a gift request ↗</button><button className="link" onClick={()=>go("matches")}>Browse today's finds →</button></div><aside><i>NG</i><article><small>FOR MAYA</small><p>Something blue for slow, beautiful mornings.</p><small>WITH LOVE, ALEX</small></article><label>● Arrives Saturday by 5:35</label></aside></section><section className="proof"><h2>Thoughtful on a deadline.</h2><Metric n="42 min" l="average match"/><Metric n="4.9/5" l="recipient delight"/><Metric n="68%" l="stays nearby"/></section><section className="how"><p className="eyebrow">The opposite of endless scrolling</p><h2>Three small steps. One very good gift.</h2><div>{["Describe your person","Meet your matches","Make their day"].map((x,i)=><article key={x}><small>0{i+1}</small><b>✦</b><h3>{x}</h3><p>A few human details become gifts that can arrive on time.</p></article>)}</div></section><section className="quote"><b>J</b><blockquote>“A good gift carries the fingerprints of the place it came from.”<cite>Jun Park · Juniper Clay House</cite></blockquote></section></main>}
-function Request({done}:{done:()=>void}){let [n,setN]=useState(1);return <main id="main" className="wizard"><aside><p className="eyebrow">Gift request</p><h2>A few details. No perfect answers.</h2>{["Their world","The moment","Your note"].map((x,i)=><p className={n===i+1?"on":""} key={x}>0{i+1}　{x}</p>)}</aside><section><p className="eyebrow">Step {n} of 3</p><h1>{["Who are we celebrating?","Set the shape of the gift.","How should it feel?"][n-1]}</h1>{n===1&&<><label>Recipient<input defaultValue="Maya, my design-obsessed sister"/></label><label>What are they into?<textarea rows={5} defaultValue="Ceramics, tiny rituals, and anything in a really good blue."/></label></>}{n===2&&<><label>Occasion<select><option>Birthday</option><option>Thank you</option></select></label><label>Budget<select><option>$75-$120</option><option>$40-$75</option></select></label><label>Delivery<input defaultValue="Saturday · 5-7 PM"/></label><p className="notice good">● 18 makers available.</p></>}{n===3&&["Playful & personal","Warm & understated","Tender & useful"].map((x,i)=><label className="radio" key={x}><input type="radio" name="t" defaultChecked={!i}/>{x}</label>)}<footer><button className="link" disabled={n===1} onClick={()=>setN(n-1)}>← Back</button><button className="primary" onClick={()=>n<3?setN(n+1):done()}>{n===3?"Find matches":"Continue"} ↗</button></footer></section></main>}
-function Matches({mode,go}:{mode:S;go:()=>void}){if(mode==="no-match")return <main id="main" className="empty"><b>⌁</b><p className="eyebrow">No confident matches</p><h1>We'd rather be honest than almost right.</h1><p>Nothing nearby met Theo's exact synth model, budget, and deadline.</p><button className="primary">Extend to tomorrow ↗</button><small>No card charged. No personal details shared.</small></main>;return <main id="main" className="page"><div className="title"><div><p className="eyebrow">3 nearby finds</p><h1>Made for Maya.</h1></div><aside><b>YOUR BRIEF</b><p>Birthday · $75-$120</p><small>Ceramics, tiny rituals, and a really good blue.</small></aside></div><div className="gifts">{gifts.map((g,i)=><article key={g[1]}><div className={"art "+g[4]}><small>0{i+1}</small><i>{g[3]}</i><label>{97-i*4}% match</label></div><section><p className="eyebrow">{g[0]}</p><h2>{g[1]}</h2><p>Locally made, gift wrapped, and ready today.</p><span>0.8 mi · ready today</span><div><Fees p={g[2]}/><button className="primary" onClick={go}>Choose ↗</button></div></section></article>)}</div></main>}
-function Tracker({mode}:{mode:S}){let [n,setN]=useState(mode==="courier-delay"?2:1),steps=["Confirmed","Preparing","Out for delivery","Delivered"];return <main id="main" className="page"><div className="title"><h1>A beautiful handoff, already in motion.</h1><span>{mode==="courier-delay"?"● New ETA 6:10 PM":"● On schedule"}</span></div>{mode==="courier-delay"&&<p className="notice warn"><b>Courier delay:</b> Rain added 35 minutes. Recipient sees only the new ETA.</p>}<div className="tracking"><section><h2>Indigo morning ritual</h2><p>Juniper Clay House → Maya</p>{steps.map((x,i)=><button className={i<n?"done":i===n?"on":""} onClick={()=>setN(i)} key={x}><i>{i<n?"✓":i+1}</i><span><b>{x}</b><small>{["Gift confirmed.","Maker preparing.","On its way.","Delivered with care."][i]}</small></span></button>)}<button className="link" disabled={n===3} onClick={()=>setN(Math.min(3,n+1))}>Advance demo →</button></section><aside><h2>Transparent total</h2><Fees p={96}/><blockquote>Maya - here's to slow mornings. Love, Alex</blockquote></aside></div></main>}
-function Merchant({mode}:{mode:S}){let [sent,setSent]=useState(false);return <main id="main" className="dash"><div className="title"><div><p className="eyebrow">Merchant studio</p><h1>Good afternoon, Nico.</h1></div><button className="primary">Add offering ＋</button></div>{mode==="photo-reject"&&<p className="notice warn"><b>Photo rejected.</b> Address label visible. Crop and retake.</p>}<div className="metrics"><Metric n="$2,480" l="October sales"/><Metric n="14" l="gifts fulfilled"/><Metric n="4.96" l="rating"/><Metric n="6" l="pieces ready"/></div><div className="merchant"><section><span>NEW REQUEST</span><h2>A blue ritual for Maya</h2><blockquote>“She loves ceramics, tiny rituals, and a really good blue.”</blockquote>{sent?<p className="notice good">✓ Proposal sent.</p>:<button className="primary" onClick={()=>setSent(true)}>Propose indigo set ↗</button>}</section><section><h2>Fulfillment queue</h2>{["3:20　Indigo morning ritual","4:45　Speckled bowl"].map(x=><button className="queue" key={x}>{x}<b>View →</b></button>)}</section></div></main>}
-function Ops({mode}:{mode:S}){return <main id="main" className="dash ops"><div className="title"><div><p className="eyebrow">Operations · Bay Area</p><h1>Today at a glance.</h1></div><span>● 2:22 PM</span></div>{mode==="refund"&&<p className="notice warn"><b>Refund:</b> Duplicate $21 charge. Approval queued.</p>}{mode==="block"&&<p className="notice danger"><b>Safety block:</b> Order paused. Personal data remains hidden.</p>}<div className="metrics dark"><Metric n="24" l="orders today"/><Metric n="96%" l="within promise"/><Metric n="38m" l="match time"/><Metric n="2" l="need attention"/></div><div className="board"><section><p className="eyebrow">Live dispatch</p><h2>Every gift, one next step.</h2>{["NG-2406　Juniper → Maya　Preparing","NG-2405　Common Table → Leo　Courier needed","NG-2404　Field Note → Sara　In transit"].map(x=><button key={x}>{x}<b>Open →</b></button>)}</section><aside><p className="eyebrow">Attention queue</p><h2>Two gentle nudges.</h2><h3>Courier needed</h3><p>Three riders nearby. 28-minute buffer.</p><button className="primary">Assign rider ↗</button></aside></div></main>}
-export default function App(){let [v,setV]=useState<V>("home"),[p,setP]=useState<Persona>("shopper"),[m,setM]=useState<S>("success");let go=(x:V)=>{setV(x);window.scrollTo(0,0)},persona=(x:Persona)=>{setP(x);go(x==="merchant"?"merchant":x==="ops"?"ops":"home")},scenario=(x:S)=>{setM(x);let c=sc.find(y=>y[0]===x);if(c){go(c[2]);setP(c[2]==="merchant"?"merchant":c[2]==="ops"?"ops":"shopper")}};return <><a className="skip" href="#main">Skip to content</a><div className="demo"><b>● DEMO · invented data</b><label>View as <select value={p} onChange={e=>persona(e.target.value as Persona)}><option value="shopper">Shopper · Alex</option><option value="merchant">Merchant · Nico</option><option value="ops">Ops · Jordan</option></select></label><label>Scenario <select value={m} onChange={e=>scenario(e.target.value as S)}>{sc.map(x=><option key={x[0]} value={x[0]}>{x[1]}</option>)}</select></label></div><header><button className="brand" onClick={()=>go("home")}>✦ NearGift</button><nav>{nav.map(x=><button className={v===x[0]?"active":""} onClick={()=>go(x[0])} key={x[0]}>{x[1]}</button>)}</nav><button className="primary desktop" onClick={()=>go("request")}>Find a gift ↗</button></header>{v==="home"&&<Home go={go}/>} {v==="request"&&<Request done={()=>go("matches")}/>} {v==="matches"&&<Matches mode={m} go={()=>go("tracker")}/>} {v==="tracker"&&<Tracker mode={m}/>} {v==="merchant"&&<Merchant mode={m}/>} {v==="ops"&&<Ops mode={m}/>}<div className="sitefoot"><b>✦ NearGift</b><p>Good gifts live closer than you think.</p><small>Demo only · All data invented.</small></div></>}
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+type View = "home" | "request" | "matches" | "tracker" | "merchant" | "ops";
+type Scenario = "success" | "no-match" | "photo-reject" | "courier-delay" | "refund" | "block";
+type Persona = "shopper" | "merchant" | "ops";
+type Draft = {
+  recipient: string;
+  interests: string;
+  occasion: string;
+  budget: string;
+  delivery: string;
+  tone: string;
+};
+type Gift = {
+  id: string;
+  maker: string;
+  title: string;
+  description: string;
+  priceCents: number;
+  icon: string;
+  color: string;
+  match: number;
+};
+
+const navigation: Array<[View, string]> = [
+  ["home", "Discover"],
+  ["request", "Request"],
+  ["matches", "Matches"],
+  ["tracker", "Track"],
+  ["merchant", "Merchant"],
+  ["ops", "Ops"]
+];
+
+const scenarios: Array<{ id: Scenario; label: string; view: View; persona: Persona }> = [
+  { id: "success", label: "Happy path", view: "home", persona: "shopper" },
+  { id: "no-match", label: "No match", view: "matches", persona: "shopper" },
+  { id: "photo-reject", label: "Photo rejected", view: "merchant", persona: "merchant" },
+  { id: "courier-delay", label: "Courier delay", view: "tracker", persona: "shopper" },
+  { id: "refund", label: "Refund", view: "ops", persona: "ops" },
+  { id: "block", label: "Safety block", view: "ops", persona: "ops" }
+];
+
+const gifts: Gift[] = [
+  {
+    id: "indigo",
+    maker: "Juniper Clay House",
+    title: "Indigo morning ritual",
+    description: "Hand-thrown cobalt pour-over set with locally roasted beans.",
+    priceCents: 9600,
+    icon: "◒",
+    color: "blue",
+    match: 97
+  },
+  {
+    id: "garden",
+    maker: "Field Note Studio",
+    title: "Little blue garden",
+    description: "Sculptural planter, peperomia, and a letterpress care card.",
+    priceCents: 8200,
+    icon: "✦",
+    color: "green",
+    match: 93
+  },
+  {
+    id: "sunday",
+    maker: "Common Table",
+    title: "Slow Sunday set",
+    description: "Citrus preserve, linen napkins, and a hand-painted serving spoon.",
+    priceCents: 11800,
+    icon: "⌁",
+    color: "rust",
+    match: 89
+  }
+];
+
+const initialDraft: Draft = {
+  recipient: "Maya, my design-obsessed sister",
+  interests: "Ceramics, tiny rituals, and anything in a really good blue.",
+  occasion: "Birthday",
+  budget: "$75–$120",
+  delivery: "Saturday · 5–7 PM",
+  tone: "Playful & personal"
+};
+
+function formatMoney(cents: number) {
+  return "$" + (cents / 100).toFixed(2);
+}
+
+function totals(itemCents: number) {
+  const curationCents = 900;
+  const deliveryCents = 1200;
+  const taxableCents = itemCents + curationCents + deliveryCents;
+  const taxCents = Math.round((taxableCents * 875) / 10000);
+  return { curationCents, deliveryCents, taxCents, totalCents: taxableCents + taxCents };
+}
+
+function Fees({ itemCents }: { itemCents: number }) {
+  const value = totals(itemCents);
+  const rows = [
+    ["Gift", itemCents],
+    ["Curation", value.curationCents],
+    ["Local delivery", value.deliveryCents],
+    ["Demo tax", value.taxCents],
+    ["Total", value.totalCents]
+  ] as const;
+
+  return (
+    <dl className="fees" aria-label="Price breakdown">
+      {rows.map(([label, cents]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{formatMoney(cents)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Pill({ children, tone = "" }: { children: ReactNode; tone?: string }) {
+  return <span className={"pill " + tone}>{children}</span>;
+}
+
+function Metric({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="metric">
+      <b>{value}</b>
+      <small>{label}</small>
+    </div>
+  );
+}
+
+function Home({ go }: { go: (view: View) => void }) {
+  return (
+    <main id="main-content" tabIndex={-1}>
+      <section className="hero">
+        <div>
+          <p className="eyebrow">A Saturday birthday, solved</p>
+          <h1>A gift that feels found, not fetched.</h1>
+          <p>Tell us who they are. Nearby makers propose thoughtful gifts. We wrap and deliver today.</p>
+          <div className="actions">
+            <button className="primary" onClick={() => go("request")}>Start a gift request ↗</button>
+            <button className="link" onClick={() => go("matches")}>Browse today&apos;s finds →</button>
+          </div>
+          <small>✦ Curated by humans　✦ Independent shops　✦ Same-day delivery</small>
+        </div>
+        <aside aria-label="Featured gift composition">
+          <i>NG</i>
+          <article>
+            <small>FOR MAYA</small>
+            <p>Something blue for slow, beautiful mornings.</p>
+            <small>WITH LOVE, ALEX</small>
+          </article>
+          <label>● Arrives Saturday by 5:35</label>
+        </aside>
+      </section>
+      <section className="proof" aria-label="Service highlights">
+        <h2>Thoughtful on a deadline.</h2>
+        <Metric value="42 min" label="average match" />
+        <Metric value="4.9/5" label="recipient delight" />
+        <Metric value="68%" label="stays nearby" />
+      </section>
+      <section className="how">
+        <p className="eyebrow">The opposite of endless scrolling</p>
+        <h2>Three small steps. One very good gift.</h2>
+        <div>
+          {["Describe your person", "Meet your matches", "Make their day"].map((label, index) => (
+            <article key={label}>
+              <small>0{index + 1}</small>
+              <b aria-hidden="true">✦</b>
+              <h3>{label}</h3>
+              <p>A few human details become gifts that can arrive on time.</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <section className="quote">
+        <b aria-hidden="true">J</b>
+        <blockquote>
+          “A good gift carries the fingerprints of the place it came from.”
+          <cite>Jun Park · Juniper Clay House</cite>
+        </blockquote>
+      </section>
+    </main>
+  );
+}
+
+function RequestWizard({
+  draft,
+  setDraft,
+  done
+}: {
+  draft: Draft;
+  setDraft: (draft: Draft) => void;
+  done: () => void;
+}) {
+  const [step, setStep] = useState(1);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
+
+  const update = (key: keyof Draft, value: string) => setDraft({ ...draft, [key]: value });
+
+  return (
+    <main id="main-content" className="wizard">
+      <aside>
+        <p className="eyebrow">Gift request</p>
+        <h2>A few details. No perfect answers.</h2>
+        {["Their world", "The moment", "Your note"].map((label, index) => (
+          <p className={step === index + 1 ? "on" : ""} key={label}>
+            0{index + 1}　{label}
+          </p>
+        ))}
+      </aside>
+      <section>
+        <p className="eyebrow">Step {step} of 3</p>
+        <h1 ref={heading} tabIndex={-1}>
+          {["Who are we celebrating?", "Set the shape of the gift.", "How should it feel?"][step - 1]}
+        </h1>
+        {step === 1 && (
+          <>
+            <label>
+              Recipient
+              <input value={draft.recipient} onChange={(event) => update("recipient", event.target.value)} />
+            </label>
+            <label>
+              What are they into?
+              <textarea rows={5} value={draft.interests} onChange={(event) => update("interests", event.target.value)} />
+            </label>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <label>
+              Occasion
+              <select value={draft.occasion} onChange={(event) => update("occasion", event.target.value)}>
+                <option>Birthday</option>
+                <option>Thank you</option>
+                <option>Just because</option>
+              </select>
+            </label>
+            <label>
+              Budget
+              <select value={draft.budget} onChange={(event) => update("budget", event.target.value)}>
+                <option>$40–$75</option>
+                <option>$75–$120</option>
+                <option>$100–$160</option>
+              </select>
+            </label>
+            <label>
+              Delivery
+              <input value={draft.delivery} onChange={(event) => update("delivery", event.target.value)} />
+            </label>
+            <p className="notice good">● 18 nearby makers are available.</p>
+          </>
+        )}
+        {step === 3 && (
+          <fieldset>
+            <legend>Message tone</legend>
+            {["Playful & personal", "Warm & understated", "Tender & useful"].map((tone) => (
+              <label className="radio" key={tone}>
+                <input
+                  type="radio"
+                  name="tone"
+                  checked={draft.tone === tone}
+                  onChange={() => update("tone", tone)}
+                />
+                {tone}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <div className="wizard-actions">
+          <button className="link" disabled={step === 1} onClick={() => setStep(step - 1)}>← Back</button>
+          <button className="primary" onClick={() => step < 3 ? setStep(step + 1) : done()}>
+            {step === 3 ? "Find matches" : "Continue"} ↗
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Matches({
+  mode,
+  draft,
+  choose
+}: {
+  mode: Scenario;
+  draft: Draft;
+  choose: (gift: Gift) => void;
+}) {
+  const [extended, setExtended] = useState(false);
+
+  if (mode === "no-match") {
+    return (
+      <main id="main-content" className="empty" tabIndex={-1}>
+        <b aria-hidden="true">⌁</b>
+        <p className="eyebrow">No confident matches yet</p>
+        <h1>We couldn&apos;t find the right gift nearby.</h1>
+        <p>The available inventory did not satisfy this brief and delivery window together.</p>
+        {extended ? (
+          <p className="notice good" role="status">Search widened to tomorrow. We&apos;ll notify Alex when a strong match appears.</p>
+        ) : (
+          <button className="primary" onClick={() => setExtended(true)}>Extend search to tomorrow ↗</button>
+        )}
+        <small>No card was charged. Personal details remain private.</small>
+      </main>
+    );
+  }
+
+  return (
+    <main id="main-content" className="page" tabIndex={-1}>
+      <div className="title">
+        <div>
+          <p className="eyebrow">3 nearby finds</p>
+          <h1>Made for {draft.recipient.split(",")[0]}.</h1>
+        </div>
+        <aside>
+          <b>YOUR BRIEF</b>
+          <p>{draft.occasion} · {draft.budget}</p>
+          <small>{draft.interests}</small>
+        </aside>
+      </div>
+      <div className="gifts">
+        {gifts.map((gift, index) => (
+          <article key={gift.id}>
+            <div className={"gift-art " + gift.color}>
+              <small>0{index + 1}</small>
+              <i>{gift.icon}</i>
+              <Pill tone="light">{gift.match}% match</Pill>
+            </div>
+            <section>
+              <p className="eyebrow">{gift.maker}</p>
+              <h2>{gift.title}</h2>
+              <p>{gift.description}</p>
+              <Pill>0.8 mi · ready today</Pill>
+              <div className="offer-actions">
+                <Fees itemCents={gift.priceCents} />
+                <button className="primary" onClick={() => choose(gift)}>Choose this gift ↗</button>
+              </div>
+            </section>
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}
+
+function Tracker({ mode, gift }: { mode: Scenario; gift: Gift }) {
+  const blocked = mode === "block";
+  const [stage, setStage] = useState(mode === "courier-delay" ? 2 : 1);
+  const steps = ["Confirmed", "Preparing", "Out for delivery", "Delivered"];
+
+  return (
+    <main id="main-content" className="page" tabIndex={-1}>
+      <div className="title">
+        <h1>A beautiful handoff, already in motion.</h1>
+        <Pill tone={blocked ? "danger" : mode === "courier-delay" ? "warn" : "ok"}>
+          {blocked ? "Paused for review" : mode === "courier-delay" ? "● New ETA 6:10 PM" : "● On schedule"}
+        </Pill>
+      </div>
+      {blocked && (
+        <p className="notice danger" role="alert">
+          <b>Safety review in progress.</b> Tracking and ETA are hidden until an operator clears the order.
+        </p>
+      )}
+      {mode === "courier-delay" && (
+        <p className="notice warn"><b>Courier delay:</b> Rain added 35 minutes. The recipient sees only the revised ETA.</p>
+      )}
+      <div className="tracking">
+        <section aria-label="Public order timeline">
+          <h2>{gift.title}</h2>
+          <p>{gift.maker} → Maya</p>
+          {blocked ? (
+            <div className="blocked-panel">Timeline unavailable while this order is paused.</div>
+          ) : (
+            <>
+              {steps.map((label, index) => (
+                <button
+                  className={index < stage ? "done" : index === stage ? "on" : ""}
+                  onClick={() => setStage(index)}
+                  key={label}
+                  aria-current={index === stage ? "step" : undefined}
+                >
+                  <i>{index < stage ? "✓" : index + 1}</i>
+                  <span><b>{label}</b><small>{["Gift confirmed.", "Maker preparing.", "On its way.", "Delivered with care."][index]}</small></span>
+                </button>
+              ))}
+              <button className="link" disabled={stage === 3} onClick={() => setStage(Math.min(3, stage + 1))}>
+                Advance demo →
+              </button>
+            </>
+          )}
+        </section>
+        <aside>
+          <h2>Transparent total</h2>
+          <Fees itemCents={gift.priceCents} />
+          <blockquote>Maya — here&apos;s to slow mornings. Love, Alex</blockquote>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function Merchant({ mode }: { mode: Scenario }) {
+  const needsRetake = mode === "photo-reject";
+  const [retaken, setRetaken] = useState(!needsRetake);
+  const [sent, setSent] = useState(false);
+
+  return (
+    <main id="main-content" className="dash" tabIndex={-1}>
+      <div className="title">
+        <div><p className="eyebrow">Merchant studio</p><h1>Good afternoon, Nico.</h1></div>
+        <button className="secondary" disabled title="Inventory editor is not included in this demo">Add offering ＋</button>
+      </div>
+      {needsRetake && !retaken && (
+        <div className="notice warn" role="alert">
+          <b>Photo rejected.</b> An address label was visible. Retake it before proposing this gift.
+          <button className="secondary" onClick={() => setRetaken(true)}>Upload safe retake</button>
+        </div>
+      )}
+      <div className="metrics">
+        <Metric value="$2,480" label="October sales" />
+        <Metric value="14" label="gifts fulfilled" />
+        <Metric value="4.96" label="rating" />
+        <Metric value="6" label="pieces ready" />
+      </div>
+      <div className="merchant-grid">
+        <section>
+          <Pill tone="gold">New request</Pill>
+          <h2>A blue ritual for Maya</h2>
+          <blockquote>“She loves ceramics, tiny rituals, and a really good blue.”</blockquote>
+          {sent ? (
+            <p className="notice good" role="status">✓ Proposal sent.</p>
+          ) : (
+            <button className="primary" disabled={!retaken} onClick={() => setSent(true)}>
+              {retaken ? "Propose indigo set ↗" : "Retake required before proposal"}
+            </button>
+          )}
+        </section>
+        <section>
+          <h2>Fulfillment queue</h2>
+          <button className="queue" onClick={() => setSent(true)}>3:20　Indigo morning ritual <b>Open →</b></button>
+          <button className="queue" disabled title="Completed demo order">4:45　Speckled bowl <b>Completed</b></button>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Ops({ mode }: { mode: Scenario }) {
+  const [assigned, setAssigned] = useState(false);
+  const blocked = mode === "block";
+
+  return (
+    <main id="main-content" className="dash ops" tabIndex={-1}>
+      <div className="title">
+        <div><p className="eyebrow">Operations · Bay Area</p><h1>Today at a glance.</h1></div>
+        <Pill tone={blocked ? "danger" : "ok"}>{blocked ? "1 order paused" : "● 2:22 PM"}</Pill>
+      </div>
+      {mode === "refund" && <p className="notice warn"><b>Refund:</b> NG-2402 has a duplicate $21 charge. Approval is queued.</p>}
+      {blocked && (
+        <p className="notice danger" role="alert">
+          <b>Safety block:</b> NG-2401 is paused. ETA, recipient, merchant, and dispatch controls are hidden pending review.
+        </p>
+      )}
+      <div className="metrics dark">
+        <Metric value="24" label="orders today" />
+        <Metric value="96%" label="within promise" />
+        <Metric value="38m" label="match time" />
+        <Metric value={blocked ? "1" : "2"} label={blocked ? "safety hold" : "need attention"} />
+      </div>
+      {blocked ? (
+        <section className="blocked-panel">Restricted order details are unavailable. A trained operator must complete review.</section>
+      ) : (
+        <div className="board">
+          <section>
+            <p className="eyebrow">Live dispatch</p>
+            <h2>Every gift, one next step.</h2>
+            {["NG-2406　Juniper → Maya　Preparing", "NG-2405　Common Table → Leo　Courier needed", "NG-2404　Field Note → Sara　In transit"].map((row) => (
+              <button key={row} onClick={() => setAssigned(row.includes("2405") ? true : assigned)}>
+                {row}<b>Open →</b>
+              </button>
+            ))}
+          </section>
+          <aside>
+            <p className="eyebrow">Attention queue</p>
+            <h2>{assigned ? "Rider assigned." : "Two gentle nudges."}</h2>
+            <h3>Courier needed</h3>
+            <p>{assigned ? "Avery accepted the pickup. ETA remains within promise." : "Three riders nearby. The promise has a 28-minute buffer."}</p>
+            <button className="primary" disabled={assigned} onClick={() => setAssigned(true)}>
+              {assigned ? "Assigned ✓" : "Assign rider ↗"}
+            </button>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default function App() {
+  const [view, setView] = useState<View>("home");
+  const [persona, setPersona] = useState<Persona>("shopper");
+  const [scenario, setScenario] = useState<Scenario>("success");
+  const [draft, setDraft] = useState<Draft>(initialDraft);
+  const [selectedGift, setSelectedGift] = useState<Gift>(gifts[0]);
+  const [announcement, setAnnouncement] = useState("NearGift demo loaded");
+
+  const go = (next: View) => {
+    setView(next);
+    setPersona(next === "merchant" ? "merchant" : next === "ops" ? "ops" : "shopper");
+    setAnnouncement((navigation.find(([id]) => id === next)?.[1] || next) + " view opened");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const changePersona = (next: Persona) => {
+    setPersona(next);
+    go(next === "merchant" ? "merchant" : next === "ops" ? "ops" : "home");
+  };
+
+  const changeScenario = (next: Scenario) => {
+    const selected = scenarios.find((item) => item.id === next);
+    setScenario(next);
+    if (selected) {
+      setPersona(selected.persona);
+      setView(selected.view);
+      setAnnouncement(selected.label + " scenario loaded");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const choose = (gift: Gift) => {
+    setSelectedGift(gift);
+    go("tracker");
+  };
+
+  return (
+    <>
+      <a className="skip" href="#main-content">Skip to content</a>
+      <div className="demo">
+        <b>● DEMO · ALL DATA INVENTED</b>
+        <label>
+          View as
+          <select value={persona} onChange={(event) => changePersona(event.target.value as Persona)}>
+            <option value="shopper">Shopper · Alex</option>
+            <option value="merchant">Merchant · Nico</option>
+            <option value="ops">Ops · Jordan</option>
+          </select>
+        </label>
+        <label>
+          Scenario
+          <select value={scenario} onChange={(event) => changeScenario(event.target.value as Scenario)}>
+            {scenarios.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <header>
+        <button className="brand" onClick={() => go("home")} aria-label="NearGift home">✦ NearGift</button>
+        <nav aria-label="Primary navigation">
+          {navigation.map(([id, label]) => (
+            <button
+              className={view === id ? "active" : ""}
+              aria-current={view === id ? "page" : undefined}
+              onClick={() => go(id)}
+              key={id}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button className="primary desktop" onClick={() => go("request")}>Find a gift ↗</button>
+      </header>
+      <p className="sr-only" aria-live="polite">{announcement}</p>
+      {view === "home" && <Home go={go} />}
+      {view === "request" && <RequestWizard draft={draft} setDraft={setDraft} done={() => go("matches")} />}
+      {view === "matches" && <Matches mode={scenario} draft={draft} choose={choose} />}
+      {view === "tracker" && <Tracker key={"tracker-" + scenario + "-" + selectedGift.id} mode={scenario} gift={selectedGift} />}
+      {view === "merchant" && <Merchant key={"merchant-" + scenario} mode={scenario} />}
+      {view === "ops" && <Ops key={"ops-" + scenario} mode={scenario} />}
+      <footer className="site-footer">
+        <b>✦ NearGift</b><p>Good gifts live closer than you think.</p><small>Demo only · All data invented.</small>
+      </footer>
+    </>
+  );
+}
