@@ -2,7 +2,7 @@
 
 ## Operating rules
 
-Use fake providers, fake identities/addresses, a dedicated workspace, and a controllable fake clock. Reset to the named seed between scenarios. Every scenario must assert UI outcome, final domain state/version, audit event, outbox/inbox behavior, ledger balance, and absence of recipient PII in logs/analytics. “Full refund” follows the refund matrix. No scenario sends a real message, dispatches a courier, or moves money.
+Use fake providers, fake identities/addresses, a dedicated workspace, and a controllable fake clock. Reset to the named seed between scenarios. Every scenario must assert UI outcome, final domain state/version, audit event, outbox/inbox behavior, ledger balance, and absence of recipient PII in logs/analytics. “Post-capture full refund” follows the refund matrix; every pre-capture exit is release/no charge. No scenario sends a real message, dispatches a courier, or moves money.
 
 Common happy-path seed: sender submits a birthday/thank-you/get-well request with traits, budget, fake address and latest time; three eligible shops respond from current ready-template versions; sender selects; one `PENDING_AUTHORIZATION` order is created and its reservation committed; fake authorization succeeds; only then may the merchant confirm and pack; the mandatory packed photo is approved; verified courier pickup triggers fake capture; delivery completes.
 
@@ -62,7 +62,7 @@ Test photo-documented damage before and after pickup. Before pickup: repack/reap
 
 ### 14. Webhook disorder, authorization decline, and capture failure
 
-Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Exercise: method setup cancel/timeout/failure; `METHOD_READY` guard; pending authorization cancel and timeout; late authorization success followed by mandatory void/release; auth-cancel failure; authorization decline; release failure; capture failure at verified pickup; and refund failure after capture. Assert no order/reservation/auth without `METHOD_READY`; decline returns the request `SELECTED -> PROPOSALS_READY`, releases the reservation, never contacts the merchant, and creates no refund. Every late-success or release/capture/refund failure enters the defined recovery path, freezes new money/payout actions, permits safety stop/return and sender service recovery, and retains the original idempotency key. Verify signatures, inbox append/dedupe, no regression, no duplicate effect, and balanced ledger.
+Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Exercise: method setup cancel/timeout/failure; `METHOD_READY` guard; pending authorization cancel and timeout; late authorization success followed by mandatory void/release; auth-cancel failure; authorization decline; release failure; capture failure at verified pickup; and refund failure after capture. Assert no order/reservation/auth without `METHOD_READY`; decline returns the request `SELECTED -> PROPOSALS_READY`, releases the reservation, never contacts the merchant, and creates no refund. Every late-success void and every void/release/capture/refund failure enters the defined recovery path, freezes new money/payout actions, permits safety stop/return and sender service recovery, and retains the original idempotency key. Verify signatures, inbox append/dedupe, no regression, no duplicate effect, and balanced ledger.
 
 ### 15. Cancellation at every stage
 
