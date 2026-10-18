@@ -237,8 +237,8 @@ describe("safety ordering and one public no-match projection", () => {
       latestAcceptableAt: "2026-10-16T23:00:00Z",
       budgetCents: 8000, housePickAvailable: false,
     }));
-    expect(blocked).toEqual(refused);
-    expect(blocked).toEqual(ordinary);
+    expect(blocked).toStrictEqual(refused);
+    expect(blocked).toStrictEqual(ordinary);
     expect(blocked).toMatchObject({
       code: "no_match",
       notBefore: "2026-10-16T17:00:20.000Z",
