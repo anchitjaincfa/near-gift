@@ -96,13 +96,13 @@ describe("capture and refund guards", () => {
   });
   it("fully voids buyer cancellation before pickup instead of claiming retained fees", () => {
     expect(decideRefund({cause: "buyer_cancel_before_pickup", quote: quote(), paymentCaptured: false}))
-      .toMatchObject({amountCents: 7100, remedy: "void", responsibleParty: "buyer"});
+      .toMatchObject({amountCents: 7100, remedy: "void_authorization", responsibleParty: "buyer"});
   });
   it("makes courier damage an explicit redelivery-or-refund choice", () => {
     expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "redelivery"}))
       .toMatchObject({amountCents: 0, remedy: "redelivery"});
     expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "refund"}))
-      .toMatchObject({amountCents: 7100, remedy: "refund"});
+      .toMatchObject({amountCents: 7100, remedy: "refund_capture"});
   });
   it("deduplicates refund submission and caps aggregate refunds", () => {
     const decision = decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true});
@@ -138,8 +138,8 @@ describe("matching, cutoff, privacy, and safety", () => {
     expect(routeRequest({candidates: DEMO_CANDIDATES, nowIso: DEMO_NOW, latestAcceptableAt: DEMO_NOW, budgetCents: 8000, housePickAvailable: false}).code).toBe("no_match");
   });
   it("keeps blocked/refused outcomes identical to ordinary no-match", () => {
-    expect(assessRequestSafety({recipientBlocked: true, priorRefusals: 0, fraudScore: 0, moderationFlag: false}))
-      .toEqual({route: "delayed_no_match", publicFailure: "no_eligible_merchant"});
+    expect(assessRequestSafety({recipientBlocked: true, priorRefusals: 0, fraudScore: 0, moderationFlag: false, receivedAt: "2026-10-16T17:00:00Z"}))
+      .toEqual({route: "delayed_no_match", notBefore: "2026-10-16T17:00:20.000Z"});
     expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant"));
     expect(toPublicFailure("recipient_refused")).toEqual(toPublicFailure("no_eligible_merchant"));
   });
