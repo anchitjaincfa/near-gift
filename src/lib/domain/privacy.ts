@@ -68,7 +68,8 @@ export type InternalFailureCode =
   | "moderation_hold" | "courier_late" | "courier_damage" | "unknown";
 export type PublicOutcomeCode =
   | "no_match" | "payment_not_completed" | "request_needs_review"
-  | "delivery_issue" | "try_again" | "merchant_offers" | "house_pick";
+  | "delivery_issue" | "try_again" | "merchant_offers" | "house_pick"
+  | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe" | "redelivery";
 export interface PublicOutcome {
   readonly code: PublicOutcomeCode;
   readonly message: string;
@@ -78,13 +79,13 @@ export interface PublicOutcome {
     readonly actions: readonly ("edit_request" | "change_delivery_time" | "retry_payment" | "view_recovery")[];
   };
 }
-const NO_MATCH_FAILURES: readonly InternalFailureCode[] = [
+const NO_MATCH_FAILURES = [
   "no_eligible_merchant", "recipient_blocked", "recipient_refused", "repeat_refusal",
-];
+] as const satisfies readonly InternalFailureCode[];
 export function projectPublicOutcome(input:
   | {readonly kind: "no_match"; readonly receivedAt: string}
   | {readonly kind: "failure"; readonly code: InternalFailureCode; readonly receivedAt: string}
-  | {readonly kind: "route"; readonly code: "merchant_offers" | "house_pick"; readonly message: string}
+  | {readonly kind: "route"; readonly code: "merchant_offers" | "house_pick" | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe" | "redelivery"; readonly message: string}
 ): PublicOutcome {
   if (input.kind === "no_match"
       || (input.kind === "failure" && NO_MATCH_FAILURES.includes(input.code))) {
