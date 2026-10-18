@@ -59,7 +59,7 @@ Primary gates:
 | Three-choice rate | Requests receiving three selectable quotes within response SLA / eligible requests | Measure; do not hide with house picks |
 | On-time delivery | Confirmed orders delivered by the originally accepted latest time / all merchant-confirmed orders (including cancellations, failures and recoveries) | ≥ 95% pilot target |
 | Merchant confirm rate/time | Confirmed selections / selections; p50/p90 minutes | ≥ 95%; threshold set after dry runs |
-| Ready-by adherence | Ready by accepted merchant promise / confirmed orders | ≥ 95% |
+| Merchant ready-by adherence | Merchant ready by accepted promise / confirmed orders where merchant-controlled preparation remained actionable; exclude sender cancellation, recipient block/refusal, platform/payment outage, courier-only failure, and post-confirmation fraud/safety hold, but report every exclusion separately | ≥ 95% |
 | Packed-photo first-pass approval | Explicit/eligible auto-approved first packed version / packed orders | Diagnostic, not a pressure target |
 | Concierge burden | Orders with human intervention; minutes per completed order | Track by reason; sustained target ≤ 15% orders and declining |
 | Sender recovery rate | Orders with refund/replacement/remedy / authorized orders | Segment by responsibility and stage |
@@ -67,7 +67,7 @@ Primary gates:
 
 Safety/quality guardrails:
 
-- 100% neutral full-refund outcome for verified recipient block/refusal; zero disclosure of distinction/reason.
+- 100% neutral full-return outcome for verified recipient block/refusal—release/no charge before capture, full refund after capture—and zero disclosure of distinction/reason.
 - Zero captured-without-allowed-pickup, unbalanced ledger, duplicate economic effect, cross-workspace access, or real demo-provider action.
 - 100% fresh stock at ask creation and current calendar at quote/selection.
 - Track damage, material substitution, no-remedy, cancellation stage, courier exception, fraud false-positive appeal, moderation hit, wrong address source, and complaints.
@@ -75,7 +75,7 @@ Safety/quality guardrails:
 
 ## Measurement rules
 
-Define numerator, denominator, eligibility, exclusion, event source, owner and freshness in code/data contracts. Preserve immutable event/policy versions. Deduplicate by order/event, use accepted promise rather than revised/backdated promise, report both median and tails, and segment by merchant, zone, weekday/hour, occasion and waiver status without exposing recipient traits or small sensitive cohorts. House picks and operator rescues remain visible.
+Define numerator, denominator, eligibility, exclusion, event source, owner and freshness in code/data contracts. The overall on-time delivery denominator remains all merchant-confirmed orders; only the merchant-attributable ready-by metric may exclude documented non-merchant fault, and excluded counts/reasons remain visible. Preserve immutable event/policy versions. Deduplicate by order/event, use accepted promise rather than revised/backdated promise, report both median and tails, and segment by merchant, zone, weekday/hour, occasion and waiver status without exposing recipient traits or small sensitive cohorts. House picks and operator rescues remain visible.
 
 Do not optimize approval speed by encouraging auto-approval, fill by unsafe/stale supply, or on-time rate by moving promised times after selection. Never use recipient block/refusal as merchant or recipient quality scoring.
 
