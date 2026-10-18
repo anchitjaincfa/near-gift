@@ -92,6 +92,9 @@ describe("frozen quote and entity invariants", () => {
   });
   it("requires offset-bearing real instants and entity versions", () => {
     expect(() => parseIsoInstant("2026-10-16T17:00:00", "time")).toThrow("offset");
+    expect(() => parseIsoInstant("2026-02-30T00:00:00Z", "time")).toThrow("real ISO");
+    expect(() => parseIsoInstant("2026-04-31T10:00:00+00:00", "time")).toThrow("real ISO");
+    expect(() => parseIsoInstant("2026-01-01T24:00:00Z", "time")).toThrow("real ISO");
     expect(() => validateGiftRequest({...DEMO_GIFT_REQUEST, version: 0})).toThrow("positive integer");
   });
   it("rejects paused merchants and template mismatches end to end", () => {
@@ -115,6 +118,9 @@ describe("frozen quote and entity invariants", () => {
     expect(offerMatchesQuote(offer, q, merchant, template, "2026-10-16T17:02:00Z")).toBe(true);
     expect(offerMatchesQuote(offer, q, {...merchant, paused: true}, template, "2026-10-16T17:02:00Z")).toBe(false);
     expect(offerMatchesQuote(offer, q, merchant, {...template, version: 2}, "2026-10-16T17:02:00Z")).toBe(false);
+    expect(offerMatchesQuote({...offer, status: "expired"}, q, merchant, template, "2026-10-16T17:02:00Z")).toBe(false);
+    expect(offerMatchesQuote({...offer, quote: {...q, id: "other"}}, q, merchant, template, "2026-10-16T17:02:00Z")).toBe(false);
+    expect(offerMatchesQuote(offer, q, merchant, {...template, merchantId: "other"}, "2026-10-16T17:02:00Z")).toBe(false);
   });
 });
 
@@ -139,6 +145,18 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
       requestStatus: "completed",
     })).toBe(false);
   });
+  it("rejects stale current decisions and every mismatched photo binding", () => {
+    const initial = attempt();
+    const current = approvedPhoto(initial);
+    const replacement = attempt("replacement", 2);
+    expect(decidePhoto(current, 2, replacement, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:02:00Z"}, "2026-10-16T17:05:00Z").reason).toBe("attempt_mismatch");
+    const base = {attempt: initial, orderStatus: "approved" as const, photoDecision: current, paymentStatus: "authorized" as const, requestStatus: "selected" as const};
+    expect(dispatchAllowed({...base, attempt: {...initial, orderId: "other" as any}})).toBe(false);
+    expect(dispatchAllowed({...base, attempt: {...initial, attempt: 2}})).toBe(false);
+    expect(dispatchAllowed({...base, attempt: {...initial, kind: "replacement"}})).toBe(false);
+    expect(dispatchAllowed({...base, attempt: {...initial, photoRef: "photo_other"}})).toBe(false);
+    expect(dispatchAllowed({...base, photoDecision: {...current, decision: "rejected"}})).toBe(false);
+  });
   it("requires a distinct replacement approval and permits captured recovery", () => {
     const replacement = attempt("replacement", 2);
     const photo = approvedPhoto(replacement, 4);
@@ -146,11 +164,13 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
       attempt: replacement, orderStatus: "approved", photoDecision: photo,
       paymentStatus: "captured", requestStatus: "completed",
     })).toBe(true);
-    expect(pickupAllowed({
-      attempt: replacement, orderStatus: "courier_assigned",
-      deliveryStatus: "en_route_pickup", photoDecision: photo,
-      paymentStatus: "partially_refunded", requestStatus: "completed",
-    })).toBe(true);
+    expect(pickupAllowed({attempt: replacement, orderStatus: "courier_assigned", deliveryStatus: "en_route_pickup", photoDecision: photo, paymentStatus: "partially_refunded", requestStatus: "completed"})).toBe(true);
+    expect(dispatchAllowed({attempt: replacement, orderStatus: "approved", photoDecision: photo, paymentStatus: "authorized", requestStatus: "completed"})).toBe(false);
+    const reattempt = attempt("reattempt", 3);
+    const reattemptPhoto = approvedPhoto(reattempt, 5);
+    expect(dispatchAllowed({attempt: reattempt, orderStatus: "approved", photoDecision: reattemptPhoto, paymentStatus: "captured", requestStatus: "completed"})).toBe(true);
+    expect(pickupAllowed({attempt: reattempt, orderStatus: "approved", deliveryStatus: "en_route_pickup", photoDecision: reattemptPhoto, paymentStatus: "captured", requestStatus: "completed"})).toBe(false);
+    expect(pickupAllowed({attempt: reattempt, orderStatus: "courier_assigned", deliveryStatus: "assigned", photoDecision: reattemptPhoto, paymentStatus: "captured", requestStatus: "completed"})).toBe(false);
   });
   it("keeps initial dispatch authorized/selected and blocks recovery shortcuts", () => {
     const initial = attempt();
@@ -159,10 +179,8 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
       attempt: initial, orderStatus: "approved", photoDecision: photo,
       paymentStatus: "authorized", requestStatus: "selected",
     })).toBe(true);
-    expect(dispatchAllowed({
-      attempt: initial, orderStatus: "approved", photoDecision: photo,
-      paymentStatus: "captured", requestStatus: "selected",
-    })).toBe(false);
+    expect(dispatchAllowed({attempt: initial, orderStatus: "approved", photoDecision: photo, paymentStatus: "captured", requestStatus: "selected"})).toBe(false);
+    expect(dispatchAllowed({attempt: initial, orderStatus: "approved", photoDecision: photo, paymentStatus: "authorized", requestStatus: "completed"})).toBe(false);
     expect(orderTransitions.recovery).toEqual(["awaiting_photo", "cancelled"]);
     expect(deliveryTransitions.reattempt_scheduled).toEqual(["assigned", "cancelled"]);
     expect(() => transition("order", orderTransitions, "recovery", "delivered")).toThrow();
@@ -265,9 +283,9 @@ describe("settlement state, idempotency, and cancellation policy", () => {
     expect(cancellationRefundCause({
       requestStatus: "selected", orderStatus: "approved", deliveryStatus: "assigned",
     })).toBe("buyer_cancel_before_pickup");
-    expect(cancellationRefundCause({
-      requestStatus: "selected", orderStatus: "picked_up", deliveryStatus: "en_route_dropoff",
-    })).toBe("buyer_cancel_after_pickup");
+    expect(cancellationRefundCause({requestStatus: "selected", orderStatus: "picked_up", deliveryStatus: "en_route_dropoff"})).toBe("buyer_cancel_after_pickup");
+    expect(cancellationRefundCause({requestStatus: "completed", orderStatus: "recovery", deliveryStatus: "delivery_exception"})).toBe("buyer_cancel_after_pickup");
+    expect(cancellationRefundCause({requestStatus: "completed", orderStatus: "recovery", deliveryStatus: "reattempt_scheduled"})).toBe("buyer_cancel_after_pickup");
   });
 });
 
