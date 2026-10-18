@@ -58,11 +58,11 @@ Before selection only, release the held reservation, mark the quote unavailable,
 
 ### Late confirmation / missed ready-by
 
-Recompute feasibility using the stored business calendar/timezone and courier estimate. Ask the sender to accept a materially revised promise; silence is not consent. Before pickup/capture, cancel and release authorization/reservation with no charge if infeasible or declined; after pickup/capture, issue the matrix full refund. Do not backdate confirmation or ready state.
+Recompute feasibility using the stored business calendar/timezone and courier estimate. Ask the sender to accept a materially revised promise; silence is not consent. Before `PICKUP_VERIFIED`, set fulfillment `CANCELLED`, money `RELEASE_PENDING`, then release reservation/no charge after provider success. After pickup/capture, first set order recovery pending, then move money through `REFUND_PENDING` while safe delivery/return/disposal continues. Do not backdate confirmation or ready state.
 
 ### Packed-photo mismatch
 
-Compare packed version/components against the quote. A material substitution supersedes any approval. Offer repack or explicit acceptance. If no timely remedy before pickup, cancel and release authorization/reservation with no charge; if the breach is discovered after pickup/capture, issue the matrix full refund. Preserve only minimum dispute evidence for the retention period.
+Compare packed version/components against the quote. A material substitution supersedes any approval. Offer repack or explicit acceptance. If no timely remedy before `PICKUP_VERIFIED`, cancel and move money `RELEASE_PENDING -> RELEASED`/no charge. If discovered after pickup/capture, first set order recovery pending, then move money through `REFUND_PENDING` while physical delivery/return/disposal continues. Preserve only minimum dispute evidence for the retention period.
 
 ### Approval timer race
 
@@ -82,11 +82,11 @@ Mask data in broad views. Before pickup, obtain sender correction and explicit r
 
 ### Recipient block or refusal
 
-Use the same configured anti-enumeration delay and neutral sender copy whether the recipient block is found before selection, after authorization, or as a refusal. Pre-capture, stop work and release authorization/reservation with no charge; post-capture, arrange safe return and issue a full refund. The block is recipient-owned, excluded from sender export/correction/deletion, and removable only by verified recipient request or overriding legal obligation. Do not disclose the distinction/reason, solicit it, or create negative recipient scoring.
+Use the same configured anti-enumeration delay and neutral sender copy whether the recipient block is found before selection, after authorization, or as a refusal. Pre-capture, stop work, set fulfillment cancelled and move money `RELEASE_PENDING -> RELEASED`/no charge. Post-capture, set order recovery pending, arrange safe return, and move money `REFUND_PENDING -> REFUNDED` while recording the physical outcome. The block is recipient-owned, excluded from sender export/correction/deletion, and removable only by verified recipient request or overriding legal obligation. Do not disclose the distinction/reason, solicit it, or create negative recipient scoring.
 
 ### Fraud / moderation / unsafe item
 
-Pause affected commands and prevent capture/dispatch where safe. Show neutral external copy. Risk decisions include rule/model version, evidence reference, reviewer, expiry and appeal. Unsafe/prohibited items are removed and escalated; preserve minimal evidence under legal/security direction.
+Pause affected commands and prevent capture/dispatch where safe. Before capture, cancel and move through `RELEASE_PENDING`/no charge. After capture, the deterministic demo fraud outcome is order recovery pending, safe stop/return, then full refund through `REFUND_PENDING`; delivered/completed fulfillment remains recorded and no second physical action is automatic. Show neutral external copy. Risk decisions include rule/model version, evidence reference, reviewer, expiry and appeal. Unsafe/prohibited items are removed and escalated; preserve minimal evidence under legal/security direction.
 
 ### Duplicate or unordered provider event
 
