@@ -78,7 +78,7 @@ Test explicit leave-safe authorization at an eligible safe location, no leave-sa
 
 ### 18. Recipient block privacy
 
-Seed a recipient-owned protected block before selection, after authorization, and after pickup. Assert the sender experience is indistinguishable from scenario 7: the exact configured delay, neutral “not available” copy, edit-and-resubmit-later/close fallbacks, and resubmission timing. A blocked resubmission internally stops again but produces the same delayed scenario-7 response with no block signal. Pre-selection has no money movement, pre-capture releases authorization/reservation with no charge, and post-capture enters recovery then gives a full refund. Merchant/courier see only safety stop instructions, analytics excludes block reason, and only a purpose-bound privacy role can access it. Assert the block is absent from sender export/correction/deletion and removable only by verified recipient request or overriding legal obligation.
+Seed a recipient-owned protected block before selection, after authorization, and after pickup. Assert the sender experience is indistinguishable from scenario 7: the exact configured delay, neutral “not available” copy, edit-and-resubmit-later/close fallbacks, and resubmission timing. A blocked resubmission internally stops again but produces the same delayed scenario-7 response with no block signal and no house-pick option. Pre-selection has no money movement, pre-capture releases authorization/reservation with no charge, and post-capture enters recovery then gives a full refund. Merchant/courier see only safety stop instructions, analytics excludes block reason, and only a purpose-bound privacy role can access it. Assert the block is absent from sender export/correction/deletion and removable only by verified recipient request or overriding legal obligation.
 
 ### 19. Recipient refusal and abusive-sender suspension
 
@@ -86,7 +86,7 @@ Recipient refuses without explaining. Assert the same delay/copy as block, pre-c
 
 ### 20. Fraud controls and appeal
 
-Trigger velocity/payment/device rules before ask, after authorization, after pickup/capture, and after completed delivery. Before capture assert pause/release/no charge. After capture but before physical resolution, assert the deterministic demo outcome: order recovery pending, safe stop/return, then full refund to the original fake method and no partner payout while unresolved. After delivered/completed, preserve fulfillment, open a risk/appeal case, and make no automatic second fulfillment action; any provider dispute is modeled separately. Assert no raw risk features in UI/logs, versioned decision/reviewer, appeal, no duplicate capture/refund, and workspace-scoped evidence.
+Trigger velocity/payment/device rules before ask, after authorization, after pickup/capture, and after completed delivery. Before capture assert pause/release/no charge. After capture but before physical resolution, assert the deterministic demo outcome: order recovery pending, safe stop/return, then full refund to the original fake method and no partner payout while unresolved. After delivered/completed, preserve fulfillment, open order recovery/risk/appeal, deterministically move money through `REFUND_PENDING -> REFUNDED`, and make no automatic second physical fulfillment action; any provider dispute is modeled separately. Assert no raw risk features in UI/logs, versioned decision/reviewer, appeal, no duplicate capture/refund, and workspace-scoped evidence.
 
 ### 21. Template/note moderation and unsafe item
 
