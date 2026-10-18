@@ -50,7 +50,7 @@ Before selection, close the request and held quote reservation with no money mov
 
 ### No match / insufficient proposals
 
-Verify service zone, cutoff/calendar version, stock freshness, merchant pause/capacity, budget/template eligibility, safety/moderation and fan-out. Do not loosen a safety or privacy rule silently. Ask additional eligible curated merchants within the deadline, offer a disclosed house pick, or close with full release/refund. Record no-match reason.
+Verify service zone, cutoff/calendar version, stock freshness, merchant pause/capacity, budget/template eligibility, safety/moderation and fan-out. Do not loosen a safety or privacy rule silently. Ask additional eligible curated merchants within the deadline, offer a disclosed house pick, or close the pre-selection request with no order, authorization, capture, or charge. Record no-match reason.
 
 ### Merchant decline, stale stock or reservation race
 
