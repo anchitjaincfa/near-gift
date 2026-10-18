@@ -54,6 +54,7 @@ export function validateDelivery(value: Delivery): Delivery {
   return value;
 }
 export function validateRefund(value: Refund): Refund {
+  assertVersion(value.version, "refund.version");
   assertCents(value.amountCents, "refund.amountCents");
   parseIsoInstant(value.createdAt, "refund.createdAt");
   if (!/^idem_[a-zA-Z0-9_-]{4,100}$/.test(value.idempotencyKey)) {
