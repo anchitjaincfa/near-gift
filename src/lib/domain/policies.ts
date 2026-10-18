@@ -1,52 +1,73 @@
-import type {DeliveryStatus, GiftRequestStatus, OrderStatus, PaymentStatus} from "./types";
+import {assertVersion, parseIsoInstant} from "./money";
+import type {
+  DeliveryStatus, GiftRequestStatus, OrderId, OrderStatus, PaymentStatus,
+} from "./types";
 
 export type PhotoDecision = "approved" | "rejected";
+export interface FulfillmentAttempt {
+  readonly orderId: OrderId;
+  readonly attempt: number;
+  readonly kind: "initial" | "replacement" | "reattempt";
+  readonly photoRef: string;
+}
 export interface TimedDecision {
+  readonly orderId: OrderId;
+  readonly attempt: number;
+  readonly photoRef: string;
   readonly decision: PhotoDecision;
   readonly source: "buyer" | "auto";
   readonly decidedAt: string;
   readonly version: number;
 }
 export type PhotoDecisionResult =
-  | {readonly accepted: false; readonly value: TimedDecision; readonly reason: "already_decided" | "deadline_elapsed" | "invalid_auto_decision"}
+  | {readonly accepted: false; readonly value: TimedDecision; readonly reason: "already_decided" | "deadline_elapsed" | "invalid_auto_decision" | "attempt_mismatch"}
   | {readonly accepted: true; readonly expectedCurrentVersion: number; readonly value: TimedDecision};
 
+function validAttempt(attempt: FulfillmentAttempt): boolean {
+  return typeof attempt.orderId === "string" && attempt.orderId.length > 0
+    && Number.isSafeInteger(attempt.attempt) && attempt.attempt > 0
+    && typeof attempt.photoRef === "string" && /^photo_[a-zA-Z0-9_-]{1,80}$/.test(attempt.photoRef);
+}
 export function decidePhoto(
   current: TimedDecision | undefined,
   currentVersion: number,
-  incoming: Omit<TimedDecision, "version">,
+  attempt: FulfillmentAttempt,
+  incoming: {readonly decision: PhotoDecision; readonly source: "buyer" | "auto"; readonly decidedAt: string},
   deadlineIso: string,
 ): PhotoDecisionResult {
+  assertVersion(currentVersion, "currentVersion");
+  if (!validAttempt(attempt) || !["approved", "rejected"].includes(incoming.decision)) {
+    throw new RangeError("invalid photo attempt or decision");
+  }
   if (current) return {accepted: false, value: current, reason: "already_decided"};
-  const at = Date.parse(incoming.decidedAt);
-  const deadline = Date.parse(deadlineIso);
-  if (!Number.isFinite(at) || !Number.isFinite(deadline)) throw new RangeError("timestamps must be ISO-8601");
+  const at = parseIsoInstant(incoming.decidedAt, "decidedAt");
+  const deadline = parseIsoInstant(deadlineIso, "deadlineIso");
+  const autoApproval: TimedDecision = Object.freeze({
+    ...attempt, decision: "approved", source: "auto",
+    decidedAt: deadlineIso, version: currentVersion + 1,
+  });
   if (incoming.source === "auto" && (incoming.decision !== "approved" || at < deadline)) {
-    return {
-      accepted: false, reason: "invalid_auto_decision",
-      value: Object.freeze({decision: "approved", source: "auto", decidedAt: deadlineIso, version: currentVersion + 1}),
-    };
+    return {accepted: false, reason: "invalid_auto_decision", value: autoApproval};
   }
   if (incoming.source === "buyer" && at >= deadline) {
-    return {
-      accepted: false, reason: "deadline_elapsed",
-      value: Object.freeze({decision: "approved", source: "auto", decidedAt: deadlineIso, version: currentVersion + 1}),
-    };
+    return {accepted: false, reason: "deadline_elapsed", value: autoApproval};
   }
   return {
     accepted: true, expectedCurrentVersion: currentVersion,
-    value: Object.freeze({...incoming, version: currentVersion + 1}),
+    value: Object.freeze({...attempt, ...incoming, version: currentVersion + 1}),
   };
 }
 export function autoApprovePhoto(
-  current: TimedDecision | undefined, currentVersion: number, nowIso: string, deadlineIso: string,
+  current: TimedDecision | undefined, currentVersion: number,
+  attempt: FulfillmentAttempt, nowIso: string, deadlineIso: string,
 ): TimedDecision | undefined {
   if (current) return current;
-  const now = Date.parse(nowIso);
-  const deadline = Date.parse(deadlineIso);
-  if (!Number.isFinite(now) || !Number.isFinite(deadline)) throw new RangeError("timestamps must be ISO-8601");
+  assertVersion(currentVersion, "currentVersion");
+  if (!validAttempt(attempt)) throw new RangeError("invalid photo attempt");
+  const now = parseIsoInstant(nowIso, "nowIso");
+  const deadline = parseIsoInstant(deadlineIso, "deadlineIso");
   return now >= deadline
-    ? Object.freeze({decision: "approved", source: "auto", decidedAt: deadlineIso, version: currentVersion + 1})
+    ? Object.freeze({...attempt, decision: "approved", source: "auto", decidedAt: deadlineIso, version: currentVersion + 1})
     : undefined;
 }
 
@@ -54,14 +75,15 @@ export type ReadyByDecision =
   | {readonly route: "accept_late"; readonly newReadyBy: string}
   | {readonly route: "cancel_and_refund"};
 export function decideMissedReadyBy(
-  choice: "accept_late" | "cancel", newReadyBy?: string, latestAcceptableAt?: string,
+  choice: "accept_late" | "cancel", nowIso: string,
+  newReadyBy?: string, latestAcceptableAt?: string,
 ): ReadyByDecision {
   if (choice === "cancel") return {route: "cancel_and_refund"};
-  const proposed = Date.parse(newReadyBy ?? "");
-  const latest = latestAcceptableAt ? Date.parse(latestAcceptableAt) : undefined;
-  if (!Number.isFinite(proposed)
-      || (latest !== undefined && (!Number.isFinite(latest) || proposed > latest))) {
-    throw new RangeError("newReadyBy must be valid and no later than latestAcceptableAt");
+  const now = parseIsoInstant(nowIso, "nowIso");
+  const proposed = parseIsoInstant(newReadyBy ?? "", "newReadyBy");
+  const latest = latestAcceptableAt ? parseIsoInstant(latestAcceptableAt, "latestAcceptableAt") : undefined;
+  if (proposed <= now || (latest !== undefined && proposed > latest)) {
+    throw new RangeError("newReadyBy must be future and no later than latestAcceptableAt");
   }
   return {route: "accept_late", newReadyBy: newReadyBy!};
 }
@@ -76,14 +98,14 @@ export function assessRequestSafety(input: {
   readonly moderationFlag: boolean;
   readonly receivedAt: string;
 }): SafetyDecision {
-  const receivedAt = Date.parse(input.receivedAt);
-  if (!Number.isFinite(receivedAt)) throw new RangeError("receivedAt must be ISO-8601");
+  const receivedAt = parseIsoInstant(input.receivedAt, "receivedAt");
   if (!Number.isFinite(input.fraudScore) || input.fraudScore < 0 || input.fraudScore > 1
       || !Number.isSafeInteger(input.priorRefusals) || input.priorRefusals < 0) return {route: "review"};
+  // Review signals take priority, so cross-signal requests never disclose block/refusal state.
+  if (input.moderationFlag || input.fraudScore >= 0.8) return {route: "review"};
   if (input.recipientBlocked || input.priorRefusals >= 2) {
     return {route: "no_match", notBefore: new Date(receivedAt + 20_000).toISOString()};
   }
-  if (input.moderationFlag || input.fraudScore >= 0.8) return {route: "review"};
   return {route: "allow"};
 }
 
@@ -99,21 +121,45 @@ export function captureAllowed(
     && CAPTURE_REQUESTS.includes(requestStatus)
     && CAPTURE_ORDERS.includes(orderStatus);
 }
-export function dispatchAllowed(
-  orderStatus: OrderStatus, photoDecision: TimedDecision | undefined,
-  paymentStatus: PaymentStatus, requestStatus: GiftRequestStatus,
-): boolean {
-  return orderStatus === "approved"
-    && photoDecision?.decision === "approved"
-    && paymentStatus === "authorized"
-    && requestStatus === "selected";
+function attemptPaymentAllowed(kind: FulfillmentAttempt["kind"], payment: PaymentStatus): boolean {
+  return kind === "initial"
+    ? payment === "authorized"
+    : payment === "captured" || payment === "partially_refunded";
 }
-export function pickupAllowed(
-  orderStatus: OrderStatus, deliveryStatus: DeliveryStatus,
-  paymentStatus: PaymentStatus, requestStatus: GiftRequestStatus,
-): boolean {
-  return orderStatus === "courier_assigned"
-    && deliveryStatus === "en_route_pickup"
-    && paymentStatus === "authorized"
-    && requestStatus === "selected";
+function attemptRequestAllowed(kind: FulfillmentAttempt["kind"], request: GiftRequestStatus): boolean {
+  return kind === "initial" ? request === "selected" : request === "selected" || request === "completed";
+}
+function photoMatches(attempt: FulfillmentAttempt, photo: TimedDecision | undefined): boolean {
+  return photo?.decision === "approved"
+    && photo.orderId === attempt.orderId
+    && photo.attempt === attempt.attempt
+    && photo.photoRef === attempt.photoRef;
+}
+export function dispatchAllowed(input: {
+  readonly attempt: FulfillmentAttempt;
+  readonly orderStatus: OrderStatus;
+  readonly photoDecision: TimedDecision | undefined;
+  readonly paymentStatus: PaymentStatus;
+  readonly requestStatus: GiftRequestStatus;
+}): boolean {
+  return validAttempt(input.attempt)
+    && input.orderStatus === "approved"
+    && photoMatches(input.attempt, input.photoDecision)
+    && attemptPaymentAllowed(input.attempt.kind, input.paymentStatus)
+    && attemptRequestAllowed(input.attempt.kind, input.requestStatus);
+}
+export function pickupAllowed(input: {
+  readonly attempt: FulfillmentAttempt;
+  readonly orderStatus: OrderStatus;
+  readonly deliveryStatus: DeliveryStatus;
+  readonly photoDecision: TimedDecision | undefined;
+  readonly paymentStatus: PaymentStatus;
+  readonly requestStatus: GiftRequestStatus;
+}): boolean {
+  return validAttempt(input.attempt)
+    && input.orderStatus === "courier_assigned"
+    && input.deliveryStatus === "en_route_pickup"
+    && photoMatches(input.attempt, input.photoDecision)
+    && attemptPaymentAllowed(input.attempt.kind, input.paymentStatus)
+    && attemptRequestAllowed(input.attempt.kind, input.requestStatus);
 }
