@@ -32,7 +32,7 @@ V1 does not include nationwide coverage, open-ended chat-based concierge sourcin
 
 ## End-to-end journey
 
-1. Sender starts an order in a demo workspace and gives occasion, recipient traits, budget, address, latest time, note, and consent.
+1. Sender starts a gift request in a demo workspace and gives occasion, recipient traits, budget, address, latest time, note, and consent. No order exists until quote selection.
 2. Policy checks validate service area, cutoff, risky content/items, address completeness, hospital constraints, and fraud signals.
 3. Eligibility selects a small merchant set using business calendars, stock-check freshness, distance, capability, and workload.
 4. `MerchantAsk`s go to eligible shops. A shop answers from a `TemplateVersion`, creating an immutable `PriceQuote`, rationale, ETA, and expiring stock reservation.
