@@ -11,7 +11,7 @@ export const COMMISSION_WAIVER_ORDERS = 3;
 
 export function parseIsoInstant(value: string, label = "timestamp"): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
-  if (!match) throw new RangeError(`${label} must include a UTC Z or numeric offset`);
+  if (!match) throw new DomainError("entity_invariant_failed", `${label} must include a UTC Z or numeric offset`);
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -22,28 +22,28 @@ export function parseIsoInstant(value: string, label = "timestamp"): number {
   const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || day < 1 || day > maxDay
       || hour > 23 || minute > 59 || second > 59) {
-    throw new RangeError(`${label} must be a real ISO-8601 instant`);
+    throw new DomainError("entity_invariant_failed", `${label} must be a real ISO-8601 instant`);
   }
   if (offset !== "Z") {
     const offsetHour = Number(offset.slice(1, 3));
     const offsetMinute = Number(offset.slice(4, 6));
     if (offsetHour > 23 || offsetMinute > 59) {
-      throw new RangeError(`${label} has an invalid offset`);
+      throw new DomainError("entity_invariant_failed", `${label} has an invalid offset`);
     }
   }
   const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) throw new RangeError(`${label} must be a real ISO-8601 instant`);
+  if (!Number.isFinite(parsed)) throw new DomainError("entity_invariant_failed", `${label} must be a real ISO-8601 instant`);
   return parsed;
 }
 export function assertVersion(value: number, label = "version"): number {
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new RangeError(`${label} must be a positive integer`);
+    throw new DomainError("entity_invariant_failed", `${label} must be a positive integer`);
   }
   return value;
 }
 export function assertCents(value: number, label = "amount"): number {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${label} must be a non-negative safe integer number of cents`);
+    throw new DomainError("entity_invariant_failed", `${label} must be a non-negative safe integer number of cents`);
   }
   return value;
 }
@@ -63,7 +63,7 @@ export function reserveCommissionWaiver(
 ): CommissionWaiverReservation | undefined {
   assertVersion(ledger.version, "ledger.version");
   if (!Number.isSafeInteger(ledger.completedOrders) || ledger.completedOrders < 0) {
-    throw new RangeError("completedOrders");
+    throw new DomainError("entity_invariant_failed", "completedOrders");
   }
   const slot = ([1, 2, 3] as const).find(candidate =>
     candidate > ledger.completedOrders && !ledger.reservedSlots.includes(candidate));
@@ -109,22 +109,22 @@ export interface QuoteInput {
 export function calculateQuote(input: QuoteInput): Quote {
   const subtotal = assertCents(input.itemSubtotalCents, "itemSubtotalCents");
   if (!Number.isSafeInteger(input.merchantCompletedOrders) || input.merchantCompletedOrders < 0) {
-    throw new RangeError("merchantCompletedOrders must be a non-negative safe integer");
+    throw new DomainError("entity_invariant_failed", "merchantCompletedOrders must be a non-negative safe integer");
   }
   assertVersion(input.templateVersion, "templateVersion");
   const pricedAt = parseIsoInstant(input.pricedAt, "pricedAt");
   const expiresAt = parseIsoInstant(input.expiresAt, "expiresAt");
-  if (expiresAt <= pricedAt) throw new RangeError("quote must expire after pricing");
+  if (expiresAt <= pricedAt) throw new DomainError("entity_invariant_failed", "quote must expire after pricing");
   const waiver = input.commissionWaiver;
   if (waiver) {
     assertVersion(waiver.expectedLedgerVersion, "waiver.expectedLedgerVersion");
     if (!/^waiver[-_][a-zA-Z0-9_-]{1,100}$/.test(waiver.reservationId)) {
-      throw new RangeError("waiver.reservationId");
+      throw new DomainError("entity_invariant_failed", "waiver.reservationId");
     }
   }
   if (waiver && (waiver.slot <= input.merchantCompletedOrders
       || waiver.slot > COMMISSION_WAIVER_ORDERS)) {
-    throw new RangeError("commission waiver slot is not available");
+    throw new DomainError("entity_invariant_failed", "commission waiver slot is not available");
   }
   if (input.merchantCompletedOrders < COMMISSION_WAIVER_ORDERS && !waiver) {
     throw new DomainError(
