@@ -112,7 +112,7 @@ Before ADR-001 is resolved, engineering may prove payment feasibility only in th
 1. Review 1 narrowed the wedge to remote/busy senders, constrained supply to ready templates, made the packed photo a trust checkpoint, chose setup/readiness → authorize at selection → merchant confirm → capture at verified pickup, and retained only sender-entered occasion type/date with consent (never recipient DOB).
 2. Review 2 reduced supply launch to five anchor merchants plus ten curated prospects, required a daily stock check, made recipient/fraud/food/hospital safety first-class, and established fill rate, on-time rate, concierge burden, and contribution margin as gates.
 3. Review 3 introduced immutable `TemplateVersion` and `PriceQuote`, `MerchantAsk`, stock reservations, business calendars, a ledger and recovery model, inbound event/consent records, transactional CAS transitions and outbox, privacy/RBAC tests, and explicit scope cuts.
-4. Review 4 required neutral full-refund outcomes for recipient block/refusal, encoded preparation/refund rules, prohibited query-side writes, isolated demo workspaces/fake clocks, approved BUILD for demo, and gated any live pilot on counsel, tax, 10DLC, couriers, fraud, and insurance.
+4. Review 4 required a neutral full-return outcome for recipient block/refusal—authorization release/no charge before capture and full refund after capture—encoded preparation/refund rules, prohibited query-side writes, isolated demo workspaces/fake clocks, approved BUILD for demo, and gated any live pilot on counsel, tax, 10DLC, couriers, fraud, and insurance.
 
 ## Prioritized backlog
 
