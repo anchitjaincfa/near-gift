@@ -105,21 +105,36 @@ Counsel must approve jurisdictions and exact periods. These are conservative pro
 
 | Data | Demo default | Candidate live default | Disposal |
 |---|---:|---:|---|
+| Auth sessions, reset/MFA challenges | scenario/workspace life; challenges ≤ 1 hour | session ≤ 30 days; challenges ≤ 1 hour | revoke and hard delete; retain security event without token |
+| User identity and workspace membership | delete with demo workspace | account life + 30 days after closure | delete identifiers; retain required restricted transaction references |
+| Sender profile defaults | delete with demo workspace | account life; delete within 30 days of verified request | hard delete or anonymize subject link |
+| Opt-in sender occasion type/calendar date | delete with demo workspace or consent withdrawal | until withdrawal/account deletion; annual reminder review | hard delete; never preserve as recipient DOB/profile |
 | Draft request not submitted | 24 hours | 7 days | hard delete |
-| Unmatched/expired request traits/note/address | 7 days | 30 days | delete content; retain aggregate outcome |
-| Recipient exact address/contact/access data | 7 days after scenario reset | 30 days after completion; shorter where possible | field erase/key destruction; invalidate caches |
-| Gift note/free text | 7 days | 30 days after completion | hard delete |
-| Template marketing photo/version | workspace life | publication life + 1 year audit metadata | delete object; retain hash/version metadata if needed |
+| Unmatched/expired request traits, note, address | 7 days | 30 days | delete content; retain aggregate outcome only |
+| Completed request structured traits | 7 days after scenario reset | 30 days after completion | delete recipient-linked fields; retain coarse aggregate bands |
+| Recipient exact address/contact/access data | 7 days after scenario reset | 30 days after completion; shorter where possible | field erase/key destruction; invalidate caches/search |
+| Gift note/free text | 7 days | 30 days after completion | hard delete; never use for training |
+| Recipient-owned block key | workspace life | while necessary to honor block; periodic necessity review | keyed pseudonym; exclude from sender DSR; remove only for verified recipient request or overriding legal obligation |
+| Merchant organization, location, staff and contract records | delete with demo workspace | relationship life + approved contractual/statutory period | remove staff identifiers promptly; restricted archive then purge |
+| Template version/components/moderation facts | workspace life | publication/merchant relationship life + 1 year proposed | delete content/object; retain minimal hash/version if required |
+| Template marketing photo | workspace life | publication life + 30 days | delete object and derivatives |
+| MerchantAsk, quote and held reservation | 7 days after reset | 90 days after expiry/close | delete request traits; retain commercial/version IDs as required |
+| Order state, immutable price snapshot and fulfillment timestamps | delete with demo workspace | statutory/contract period set by counsel | strip recipient content; restricted archive then purge |
 | Packed photo | 7 days | 30 days after completion; extend only for open dispute | delete object and derivatives |
-| Delivery proof | 7 days | 90 days; extend for open dispute/insurance | delete object/location detail; retain outcome/time |
-| Raw provider/webhook payload | 7 days | 30 days, redacted/encrypted | purge payload; retain ID/hash/status |
-| Application logs/traces | 7 days | 30 days | rolling purge; restricted security logs up to 90 days |
-| Analytics | scenario/workspace life | 13 months aggregate; no recipient PII | aggregate/anonymize then purge |
-| Consent/privacy request evidence | scenario/workspace life | obligation period set by counsel | restricted archive then purge |
-| Ledger/tax/transaction records | fake data removed with demo workspace | statutory period set by counsel, commonly multi-year | restricted archive, then defensible deletion |
-| Security audit events | 30 days | 1 year online plus approved archive if needed | integrity-preserving purge |
-| Recipient block key | workspace life | while necessary to honor the recipient-owned block; periodic review | keyed pseudonym; exclude from sender DSR; remove only for verified recipient request or overriding legal obligation |
-| Backups | 7 days | 35 days proposed | encrypted expiry; deletion replay after restore |
+| Delivery proof/location detail | 7 days | 90 days; extend only for open dispute/insurance | delete object/location detail; retain coarse outcome/time |
+| Payment method/provider token | fake token removed with workspace | provider token until transaction risk window/account closure | delete/revoke token; never store card data |
+| Payment projection/provider identifiers | delete with demo workspace | dispute/chargeback period set by counsel/provider | restricted archive then purge |
+| Ledger, tax, receipt and transaction records | fake data removed with demo workspace | statutory period set by counsel, commonly multi-year | minimize subject link; restricted archive, then defensible deletion |
+| Raw inbound webhook/provider payload | 7 days | 30 days, redacted/encrypted | purge payload; retain provider ID/hash/status for dedupe period |
+| Outbox, idempotency key and delivery-attempt payload | 7 days after terminal delivery | 90 days after terminal state | purge payload; retain non-PII key/hash/result as needed for dispute window |
+| Notification body/contact snapshot | 7 days | 30 days after send | delete body/contact; retain channel/template/outcome |
+| Recovery/operator notes | 7 days after case close | 90 days after close; extend only for dispute/legal hold | delete free text/evidence; retain reason/outcome aggregate |
+| Fraud/risk/moderation evidence | 7 days after case close | period approved by risk/privacy, proposed 180 days | delete raw evidence; retain versioned decision/outcome where lawful |
+| Consent and privacy-request evidence | scenario/workspace life | obligation period set by counsel | restricted archive then purge |
+| Security/domain audit events | 30 days | 1 year online plus approved archive if needed | minimize identifiers; integrity-preserving purge |
+| Application logs/traces | 7 days | 30 days; restricted security logs up to 90 days | rolling purge; no request bodies/recipient PII |
+| Product analytics | scenario/workspace life | 13 months aggregate; no recipient PII/small sensitive cohorts | aggregate/anonymize then purge |
+| Backups | 7 days | 35 days proposed | encrypted expiry; deletion and recipient-block replay after restore |
 
 Retention jobs are commands with dry-run, count/age assertions, legal-hold exclusion, audit, retries, and metrics. No broad recursive deletion by unresolved prefix.
 
