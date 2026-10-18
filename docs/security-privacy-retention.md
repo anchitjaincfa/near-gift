@@ -75,7 +75,7 @@ Controls: pinned actions/dependencies and review bots; SAST/dependency/secret/li
 
 Threats: unwanted gifts used to locate/contact a recipient, abusive note, prohibited item, fraudulent card, friendly fraud, hospital policy breach, allergen/food harm, courier unsafe drop, discriminatory merchant or recipient scoring.
 
-Controls: note/content moderation and reporting; recipient block/refusal with neutral full refund; no block reason shared; prohibited-goods taxonomy; template moderation and disclosures; hospital/access checks; food/allergen pilot gate; fraud velocity/device/payment rules with human appeal; leave-safe consent/policy; do not infer sensitive traits; do not train on recipient content by default.
+Controls: note/content moderation and reporting; recipient block/refusal with the same neutral delayed no-match experience, pre-capture release/no charge and post-capture full refund; no block reason shared; prohibited-goods taxonomy; template moderation and disclosures; hospital/access checks; food/allergen pilot gate; fraud velocity/device/payment rules with human appeal; leave-safe consent/policy; do not infer sensitive traits; never train on recipient content.
 
 ## Privacy lifecycle
 
