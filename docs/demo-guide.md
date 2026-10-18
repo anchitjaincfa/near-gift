@@ -54,11 +54,11 @@ Advance past accepted ready-by before packed-ready. Assert recovery queue, revis
 
 ### 12. Courier late
 
-Simulate assignment/pickup delay. Before pickup, assert sender may affirm a revised ETA; otherwise cancel courier and release authorization/reservation with no charge. After pickup/capture, missing the accepted latest time deterministically produces a full refund while safe delivery/return continues; if custody/capture is ambiguous, assert `RECOVERY_PENDING` and no new money movement. Record courier SLA without blaming merchant automatically.
+Simulate assignment/pickup delay. Before pickup, assert sender may affirm a revised ETA; otherwise cancel courier and release authorization/reservation with no charge. After pickup/capture, missing the accepted latest time deterministically produces a full refund while safe delivery/return continues; if custody/capture is ambiguous, assert `RECOVERY_PENDING`: money/payout freezes while safe delivery/return and sender communication continue. Record courier SLA without blaming merchant automatically.
 
 ### 13. Damage by custody stage
 
-Test photo-documented damage before and after pickup. Before pickup: repack/reapprove by latest time or release authorization/reservation with no charge. After pickup/capture: full refund, with replacement only if sender explicitly accepts it; open courier/insurance case separately. Ambiguous custody enters `RECOVERY_PENDING` with no new money movement.
+Test photo-documented damage before and after pickup. Before pickup: repack/reapprove by latest time or release authorization/reservation with no charge. After pickup/capture: full refund, with replacement only if sender explicitly accepts it; open courier/insurance case separately. Ambiguous custody enters `RECOVERY_PENDING`; money/payout freezes while safety return/recall and sender communication continue.
 
 ### 14. Webhook disorder, authorization decline, and capture failure
 
@@ -66,7 +66,7 @@ Deliver authorized/captured/refunded provider events twice and in reverse order,
 
 ### 15. Cancellation at every stage
 
-Cancel in draft, asking, proposal, `PENDING_AUTHORIZATION`, pending confirm, packing, awaiting approval, approved, assigned, picked-up and delivered states. Assert no order/no money before selection; pending auth cancellation cancels auth and releases reservation; every later pre-pickup cancellation releases authorization with no charge; every post-pickup captured cancellation uses the exact refund cell; ambiguity enters `RECOVERY_PENDING` with no new money movement. Assert no arbitrary prep deduction and idempotent repeats.
+Cancel in draft, asking, proposal, `PENDING_AUTHORIZATION`, pending confirm, packing, awaiting approval, approved, assigned, picked-up and delivered states. Assert no order/no money before selection; pending auth cancellation cancels auth and releases reservation; every later pre-pickup cancellation releases authorization with no charge; every post-pickup captured cancellation uses the exact refund cell; ambiguity enters `RECOVERY_PENDING`; money/payout freezes while safety stop/return and sender communication continue. Assert no arbitrary prep deduction and idempotent repeats.
 
 ### 16. Wrong address
 
