@@ -1,0 +1,15 @@
+import type {GiftRequest,GiftRequestId,MatchCandidate,MerchantId,TemplateId} from "./index";
+const merchantId=(value:string)=>value as MerchantId;
+const templateId=(value:string)=>value as TemplateId;
+export const DEMO_NOW="2026-10-16T17:00:00.000Z";
+export const DEMO_GIFT_REQUEST:GiftRequest=Object.freeze({
+ id:"req_demo_birthday"as GiftRequestId,status:"matching",occasion:"birthday",
+ traits:{ageBand:"adult",interests:["plants","coffee"],dislikes:["perfume"]},
+ budgetCents:6500,address:{deliveryLine:"100 Demo Way",locality:"Demo City",region:"CA",postalCode:"00000",country:"US"},
+ latestAcceptableAt:"2026-10-16T23:30:00.000Z",createdAt:DEMO_NOW,
+});
+export const DEMO_CANDIDATES:readonly MatchCandidate[]=Object.freeze([
+ {availability:{merchantId:merchantId("merchant_botanical"),paused:false,completedOrders:1,cutoffLocalTime:"16:00",timezone:"America/Los_Angeles"},template:{id:templateId("tpl_plant"),merchantId:merchantId("merchant_botanical"),version:3,active:true,updatedAt:"2026-10-10T12:00:00.000Z",itemPriceCents:5200,tags:["plants","birthday"]},distanceMiles:2.4,fitsBudget:true,tagScore:0.94},
+ {availability:{merchantId:merchantId("merchant_coffee"),paused:false,completedOrders:8,cutoffLocalTime:"17:00",timezone:"America/Los_Angeles"},template:{id:templateId("tpl_coffee"),merchantId:merchantId("merchant_coffee"),version:7,active:true,updatedAt:"2026-10-12T12:00:00.000Z",itemPriceCents:4700,tags:["coffee","thank_you"]},distanceMiles:4.1,fitsBudget:true,tagScore:0.86},
+ {availability:{merchantId:merchantId("merchant_paused"),paused:true,completedOrders:2,cutoffLocalTime:"16:00",timezone:"America/Los_Angeles"},template:{id:templateId("tpl_paused"),merchantId:merchantId("merchant_paused"),version:1,active:true,updatedAt:"2026-10-15T12:00:00.000Z",itemPriceCents:3900,tags:["birthday"]},distanceMiles:1.1,fitsBudget:true,tagScore:0.99},
+]);
