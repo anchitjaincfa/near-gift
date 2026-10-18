@@ -1,4 +1,4 @@
-import type {OfferId,Payment,QuoteId,TemplateId} from "./types";
+import type {Offer,OfferId,Payment,QuoteId,TemplateId} from "./types";
 
 export const CURATION_FEE_CENTS = 900;
 export const DELIVERY_FEE_CENTS = 1200;
@@ -69,8 +69,17 @@ export function quoteIsCurrent(quote: Quote, nowIso: string): boolean {
   if (!Number.isFinite(now)) throw new RangeError("nowIso must be ISO-8601");
   return now <= Date.parse(quote.expiresAt);
 }
+export function offerMatchesQuote(offer: Offer, quote: Quote, nowIso: string): boolean {
+  return offer.id === quote.offerId
+    && offer.templateId === quote.templateId
+    && offer.templateVersion === quote.templateVersion
+    && offer.itemPriceCents === quote.itemSubtotalCents
+    && quoteIsCurrent(quote, nowIso);
+}
 export function paymentMatchesQuote(payment: Payment, quote: Quote): boolean {
-  return payment.quoteId === quote.id
+  const validStatuses = new Set(["authorized", "capture_pending", "captured", "voided", "partially_refunded", "refunded"]);
+  return validStatuses.has(payment.status)
+    && payment.quoteId === quote.id
     && payment.authorizedCents === quote.buyerTotalCents
     && payment.capturedCents <= payment.authorizedCents
     && payment.refundedCents <= payment.capturedCents;
