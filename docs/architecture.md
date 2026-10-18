@@ -71,7 +71,7 @@ A `GiftTemplate` is a merchant’s logical offer. Each published change creates 
 
 ### Marketplace request/proposal
 
-A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates `MerchantAsk`s. A response creates a `PriceQuote` pinned to `TemplateVersion`, component list, price, fees snapshot, rationale, ETA, tax assumptions, and expiry. A stock reservation protects capacity until selection, expiry, or release. At most three sender-visible active proposals are maintained; a house pick is operator assistance, not a hidden merchant response. Auto-substitution may replace a declined/expired proposal only before selection and only under recorded sender consent.
+A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates `MerchantAsk`s. A response creates a `PriceQuote` pinned to `TemplateVersion`, component list, price, fees snapshot, rationale, ETA, tax assumptions, and expiry. A stock reservation protects capacity until selection, expiry, or release. At most three sender-visible active proposals are maintained. A disclosed house pick is operator assistance only for `INSUFFICIENT_PROPOSALS` with at least one safe eligible template; terminal `NO_MATCH` and protected block share delayed unavailable copy, fallbacks, resubmission timing, and no house-pick option. Auto-substitution may replace a declined/expired proposal only before selection and only under recorded sender consent.
 
 ### Fulfillment
 
