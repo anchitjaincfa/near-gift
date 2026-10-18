@@ -218,7 +218,7 @@ describe("safety ordering and one public no-match projection", () => {
       kind: "failure", code: "recipient_refused", receivedAt,
     });
     const ordinary = toPublicRoutingDecision(routeRequest({
-      candidates: [], nowIso: receivedAt,
+      candidates: [], nowIso: "2026-10-16T17:10:00Z", receivedAt,
       latestAcceptableAt: "2026-10-16T23:00:00Z",
       budgetCents: 8000, housePickAvailable: false,
     }));
@@ -318,7 +318,7 @@ describe("events, routing, analytics, and timezone boundaries", () => {
       estimatedDeliveryAt: "2026-10-16T23:31:00Z",
     };
     const result = routeRequest({
-      candidates: [invalid], nowIso: DEMO_NOW,
+      candidates: [invalid], nowIso: DEMO_NOW, receivedAt: DEMO_NOW,
       latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt,
       budgetCents: 8000, housePickAvailable: false,
     });
