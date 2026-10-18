@@ -81,23 +81,23 @@ Controls: note/content moderation and reporting; recipient block/refusal with ne
 
 ### Collection and purpose
 
-Collect sender identity/contact, structured request, minimum recipient delivery data, quote/fulfillment facts, and legal/operational records. Explain purpose at collection. Avoid free text where structured tags suffice. Do not collect recipient DOB, medical condition, contacts, persistent profile, or precise location history. `get-well` is an occasion, not medical data; free text is treated as restricted and discouraged.
+Collect sender identity/contact, structured request, minimum recipient delivery data, quote/fulfillment facts, and legal/operational records. Explain purpose at collection. Avoid free text where structured tags suffice. An opt-in sender reminder may store occasion type and a sender-entered calendar date; that date is not recipient DOB, must not be used to infer age or identity, and must not be joined into a recipient profile. Do not collect recipient DOB, medical condition, contacts, persistent profile, or precise location history. `get-well` is an occasion, not medical data; free text is treated as restricted and discouraged. Recipient traits, notes, photos, addresses, block/refusal facts, and delivery evidence are never used to train a model.
 
 ### Stage-based disclosure
 
-- Before selection: merchant receives a coarse area, occasion, budget and minimized traits—not name, exact address, contact or note unless required to quote.
-- After merchant confirmation: merchant receives the minimum packing/label and promise information.
+- Before merchant confirmation: merchant receives only coarse service area, occasion, budget and minimized traits. Merchant never receives recipient name, exact address/unit/access instructions, contact, or note at this stage, including after sender selection while authorization/confirmation is pending.
+- After merchant confirmation: merchant receives only the minimum packing/label and promise information required for fulfillment.
 - Assigned courier: pickup and drop-off minimum plus time/access instructions; no sender traits, rationale, price/ledger or recipient block reason.
 - Operator: masked fields by default; reveal only for an open case and logged purpose.
 - Analytics: categorical event, workspace/environment, timings, amounts/bands, state/reason; exclude exact address, notes, names, contact, image URL, tokens and raw event payload.
 
 ### Consent and preferences
 
-Consent is granular, versioned, timestamped, and withdrawable. Transactional delivery processing is separated from marketing. Sender occasion retention is opt-in and stores occasion/date label owned by the sender, not a hidden recipient profile. Recipient block/refusal is a restricted operational preference, honored across future matching under a privacy-preserving key, and never used for marketing or risk scoring.
+Consent is granular, versioned, timestamped, and withdrawable. Transactional delivery processing is separated from marketing. Sender occasion retention is opt-in and stores a sender-owned occasion type/calendar date, not recipient DOB or a hidden recipient profile. Auto-approval consent is captured at selection with policy version and may not be inferred from inactivity. A recipient block/refusal is a restricted recipient-owned operational preference, honored across future matching under a privacy-preserving key, and never used for marketing, model training, or risk scoring. Pre-selection blocks use the same anti-enumeration delay and neutral copy as later refusal/block outcomes.
 
 ### Subject requests and deletion
 
-Provide identity verification, export, correction, marketing opt-out, and deletion workflows appropriate to applicable law. A data map links subject IDs to stores. Deletion removes or irreversibly anonymizes content and object data, invalidates URLs/caches/search, and records a non-identifying completion tombstone. Financial/audit/legal records retained by obligation are minimized, access-restricted, and separated from product use. Backups age out; they are not restored into normal product use without replaying deletions.
+Provide identity verification, export, correction, marketing opt-out, and deletion workflows appropriate to applicable law. A data map links subject IDs to stores. A recipient block is excluded from sender export, correction, and deletion because it belongs to the recipient; it may be removed only on a verified recipient request or overriding legal obligation. Deletion removes or irreversibly anonymizes in-scope content and object data, invalidates URLs/caches/search, and records a non-identifying completion tombstone. Financial/audit/legal records retained by obligation are minimized, access-restricted, and separated from product use. Backups age out; they are not restored into normal product use without replaying deletions and recipient-owned blocks.
 
 ## Proposed retention schedule
 
@@ -118,7 +118,7 @@ Counsel must approve jurisdictions and exact periods. These are conservative pro
 | Consent/privacy request evidence | scenario/workspace life | obligation period set by counsel | restricted archive then purge |
 | Ledger/tax/transaction records | fake data removed with demo workspace | statutory period set by counsel, commonly multi-year | restricted archive, then defensible deletion |
 | Security audit events | 30 days | 1 year online plus approved archive if needed | integrity-preserving purge |
-| Recipient block key | workspace life | while necessary to honor block; periodic review | keyed pseudonym; delete on verified request where lawful |
+| Recipient block key | workspace life | while necessary to honor the recipient-owned block; periodic review | keyed pseudonym; exclude from sender DSR; remove only for verified recipient request or overriding legal obligation |
 | Backups | 7 days | 35 days proposed | encrypted expiry; deletion replay after restore |
 
 Retention jobs are commands with dry-run, count/age assertions, legal-hold exclusion, audit, retries, and metrics. No broad recursive deletion by unresolved prefix.
