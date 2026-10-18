@@ -3,7 +3,7 @@ import {
   DEMO_SCENARIOS, assessRequestSafety, calculateQuote, cancellationRefundCause,
   captureAllowed, compareAndSetVersion, decideEvent, decideFirstWrite,
   decideMissedReadyBy, decidePhoto, decideRefund, decideRefundApplication,
-  evaluateServiceWindow, mayCancel, offerTransitions, orderTransitions,
+  evaluateServiceWindow, mayCancel, offerTransitions, orderTransitions, paymentTransitions,
   projectPublicOutcome, routeDeliveryException, routeRequest, sanitizeAnalytics,
   scenarioById, toPublicRoutingDecision, transition,
 } from "../../src/lib/domain";
@@ -62,7 +62,7 @@ const behavior: Record<number, () => readonly string[]> = {
   5: () => {
     expect(transition("offer", offerTransitions, "selected", "expired")).toBe("expired");
     expect(() => transition("offer", offerTransitions, "expired", "merchant_confirmed")).toThrow();
-    expect(pay().authorizedCents).toBe(7100);
+    expect(() => transition("payment", paymentTransitions, "captured", "captured")).toThrow();
     return ["expired_offer_ignored", "buyer_not_double_charged"];
   },
   6: () => {
@@ -97,10 +97,9 @@ const behavior: Record<number, () => readonly string[]> = {
     return ["cancelled", "full_refund"];
   },
   10: () => {
-    const result = decidePhoto(undefined, 1, photoAttempt, {
-      decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:00Z",
-    }, "2026-10-16T17:05:00Z");
-    expect(result).toMatchObject({accepted: false, reason: "deadline_elapsed"});
+    const first = decidePhoto(undefined, 1, photoAttempt, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:04:00Z"}, "2026-10-16T17:05:00Z");
+    const second = decidePhoto(first.value, 2, photoAttempt, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:04:01Z"}, "2026-10-16T17:05:00Z");
+    expect(second).toMatchObject({accepted: false, reason: "already_decided", value: {decision: "approved"}});
     return ["first_write_wins"];
   },
   11: () => {
@@ -239,11 +238,13 @@ const behavior: Record<number, () => readonly string[]> = {
     const fallB = evaluateServiceWindow(
       new Date("2026-11-01T09:30:00Z"), "America/Los_Angeles", "02:00", [],
     );
-    const spring = evaluateServiceWindow(
-      new Date("2026-03-08T10:00:00Z"), "America/Los_Angeles", "03:00", [],
-    );
-    expect([fallA.localTime, fallB.localTime, spring.localTime])
-      .toEqual(["01:30:00", "01:30:00", "03:00:00"]);
+    const springBefore = evaluateServiceWindow(new Date("2026-03-08T09:59:59Z"), "America/Los_Angeles", "02:30", []);
+    const springAfter = evaluateServiceWindow(new Date("2026-03-08T10:00:00Z"), "America/Los_Angeles", "02:30", []);
+    const friday = evaluateServiceWindow(new Date("2026-10-16T22:59:59Z"), "America/Los_Angeles", "16:00");
+    expect([fallA.localTime, fallB.localTime]).toEqual(["01:30:00", "01:30:00"]);
+    expect(springBefore).toMatchObject({open: true, reason: "before_cutoff"});
+    expect(springAfter).toMatchObject({open: false, reason: "after_cutoff"});
+    expect(friday).toMatchObject({open: true, localWeekday: "Fri"});
     const lateCandidate: any = {
       availability: {merchantId: "m", paused: false, completedOrders: 0, cutoffLocalTime: "16:00", timezone: "America/Los_Angeles"},
       template: {id: "t", merchantId: "m", version: 1, active: true, updatedAt: "2026-10-16T16:00:00Z", itemPriceCents: 1000, tags: []},
