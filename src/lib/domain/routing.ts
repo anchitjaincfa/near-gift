@@ -9,6 +9,7 @@ export type RouteCode =
 export interface RoutingDecision {
   readonly code: RouteCode;
   readonly publicExplanation: string;
+  readonly notBefore?: string;
   /** Server-only diagnostics: always remove with toPublicRoutingDecision. */
   readonly internalReasons: readonly string[];
   /** Server-only identifiers: always remove with toPublicRoutingDecision. */
@@ -17,15 +18,20 @@ export interface RoutingDecision {
 export interface PublicRoutingDecision {
   readonly code: RouteCode;
   readonly explanation: string;
+  readonly notBefore?: string;
 }
 export function toPublicRoutingDecision(decision: RoutingDecision): PublicRoutingDecision {
-  return Object.freeze({code: decision.code, explanation: decision.publicExplanation});
+  return Object.freeze({
+    code: decision.code, explanation: decision.publicExplanation,
+    ...(decision.notBefore ? {notBefore: decision.notBefore} : {}),
+  });
 }
 export interface MatchCandidate {
   readonly availability: MerchantAvailability;
   readonly template: VersionedTemplate;
   readonly distanceMiles: number;
   readonly tagScore: number;
+  readonly estimatedDeliveryAt: string;
 }
 export interface RouteRequestInput {
   readonly candidates: readonly MatchCandidate[];
@@ -34,22 +40,39 @@ export interface RouteRequestInput {
   readonly budgetCents: number;
   readonly housePickAvailable: boolean;
 }
+const NO_MATCH_MESSAGE = "No suitable same-day option is available for this request.";
+function delayedNoMatch(now: number, reasons: readonly string[]): RoutingDecision {
+  return {
+    code: "no_match", publicExplanation: NO_MATCH_MESSAGE,
+    notBefore: new Date(now + 20_000).toISOString(),
+    internalReasons: reasons, eligibleMerchantIds: [],
+  };
+}
 export function routeRequest(input: RouteRequestInput): RoutingDecision {
   const now = Date.parse(input.nowIso);
   const latest = Date.parse(input.latestAcceptableAt);
   const budget = assertCents(input.budgetCents, "budgetCents");
   if (!Number.isFinite(now) || !Number.isFinite(latest)) throw new RangeError("request timestamps must be ISO-8601");
-  if (latest <= now) return {
-    code: "no_match", publicExplanation: "No suitable same-day option is available for this request.",
-    internalReasons: ["latest_time_elapsed"], eligibleMerchantIds: [],
-  };
+  if (latest <= now) return delayedNoMatch(now, ["latest_time_elapsed"]);
   const reasons: string[] = [];
-  const eligible = input.candidates.filter(({availability, template, distanceMiles}) => {
+  const eligible = input.candidates.filter(({availability, template, distanceMiles, tagScore, estimatedDeliveryAt}) => {
     if (availability.paused) { reasons.push("merchant_paused"); return false; }
     if (!template.active) { reasons.push("template_inactive"); return false; }
-    if (!Number.isFinite(distanceMiles) || distanceMiles > 15) { reasons.push("outside_radius"); return false; }
-    if (template.itemPriceCents + CURATION_FEE_CENTS + DELIVERY_FEE_CENTS > budget) {
-      reasons.push("over_budget"); return false;
+    if (!Number.isFinite(distanceMiles) || distanceMiles < 0 || distanceMiles > 15) {
+      reasons.push("outside_radius"); return false;
+    }
+    if (!Number.isFinite(tagScore) || tagScore < 0) { reasons.push("score_invalid"); return false; }
+    try {
+      if (assertCents(template.itemPriceCents, "template.itemPriceCents")
+          + CURATION_FEE_CENTS + DELIVERY_FEE_CENTS > budget) {
+        reasons.push("over_budget"); return false;
+      }
+    } catch {
+      reasons.push("price_invalid"); return false;
+    }
+    const eta = Date.parse(estimatedDeliveryAt);
+    if (!Number.isFinite(eta) || eta < now || eta > latest) {
+      reasons.push("outside_delivery_window"); return false;
     }
     const updatedAt = Date.parse(template.updatedAt);
     if (!Number.isFinite(updatedAt) || now - updatedAt > 30 * 86_400_000) {
@@ -75,11 +98,7 @@ export function routeRequest(input: RouteRequestInput): RoutingDecision {
     code: "house_pick", publicExplanation: "We can prepare a curated backup option.",
     internalReasons: [...reasons, "no_eligible_merchant_offer"], eligibleMerchantIds: [],
   };
-  return {
-    code: "no_match",
-    publicExplanation: "No suitable same-day option is available for this request.",
-    internalReasons: [...reasons, "house_pick_unavailable"], eligibleMerchantIds: [],
-  };
+  return delayedNoMatch(now, [...reasons, "house_pick_unavailable"]);
 }
 export function routeDeliveryException(input: {
   readonly cause: "late" | "damage" | "wrong_address" | "recipient_unavailable";
