@@ -29,6 +29,10 @@ function validAttempt(attempt: FulfillmentAttempt): boolean {
     && Number.isSafeInteger(attempt.attempt) && attempt.attempt > 0
     && typeof attempt.photoRef === "string" && /^photo_[a-zA-Z0-9_-]{1,80}$/.test(attempt.photoRef);
 }
+function sameAttempt(decision: TimedDecision, attempt: FulfillmentAttempt): boolean {
+  return decision.orderId === attempt.orderId && decision.attempt === attempt.attempt
+    && decision.kind === attempt.kind && decision.photoRef === attempt.photoRef;
+}
 export function decidePhoto(
   current: TimedDecision | undefined,
   currentVersion: number,
@@ -40,7 +44,11 @@ export function decidePhoto(
   if (!validAttempt(attempt) || !["approved", "rejected"].includes(incoming.decision)) {
     throw new RangeError("invalid photo attempt or decision");
   }
-  if (current) return {accepted: false, value: current, reason: "already_decided"};
+  if (current) {
+    return sameAttempt(current, attempt)
+      ? {accepted: false, value: current, reason: "already_decided"}
+      : {accepted: false, value: current, reason: "attempt_mismatch"};
+  }
   const at = parseIsoInstant(incoming.decidedAt, "decidedAt");
   const deadline = parseIsoInstant(deadlineIso, "deadlineIso");
   const autoApproval: TimedDecision = Object.freeze({
@@ -62,7 +70,10 @@ export function autoApprovePhoto(
   current: TimedDecision | undefined, currentVersion: number,
   attempt: FulfillmentAttempt, nowIso: string, deadlineIso: string,
 ): TimedDecision | undefined {
-  if (current) return current;
+  if (current) {
+    if (!sameAttempt(current, attempt)) throw new RangeError("current photo decision does not match attempt");
+    return current;
+  }
   assertVersion(currentVersion, "currentVersion");
   if (!validAttempt(attempt)) throw new RangeError("invalid photo attempt");
   const now = parseIsoInstant(nowIso, "nowIso");
