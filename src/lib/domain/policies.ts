@@ -43,7 +43,8 @@ export function decidePhoto(
   deadlineIso: string,
 ): PhotoDecisionResult {
   assertVersion(currentVersion, "currentVersion");
-  if (!validAttempt(attempt) || !["approved", "rejected"].includes(incoming.decision)) {
+  if (!validAttempt(attempt) || !["approved", "rejected"].includes(incoming.decision)
+      || !["buyer", "auto"].includes(incoming.source)) {
     throw new DomainError("entity_invariant_failed", "invalid photo attempt or decision");
   }
   if (current) {
@@ -65,7 +66,11 @@ export function decidePhoto(
   }
   return {
     accepted: true, expectedCurrentVersion: currentVersion,
-    value: Object.freeze({...attempt, ...incoming, version: currentVersion + 1}),
+    value: Object.freeze({
+      orderId: attempt.orderId, attempt: attempt.attempt, kind: attempt.kind,
+      photoRef: attempt.photoRef, decision: incoming.decision, source: incoming.source,
+      decidedAt: incoming.decidedAt, version: currentVersion + 1,
+    }),
   };
 }
 export function autoApprovePhoto(
