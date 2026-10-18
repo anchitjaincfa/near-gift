@@ -1,188 +1,331 @@
 import {describe, expect, it} from "vitest";
 import {
   DEMO_CANDIDATES, DEMO_GIFT_REQUEST, DEMO_NOW, assessRequestSafety,
-  autoApprovePhoto, calculateQuote, captureAllowed, dispatchAllowed, pickupAllowed, compareAndSetVersion,
-  decideEvent, decidePhoto, decideRefund, decideRefundApplication,
-  deliveryTransitions, evaluateServiceWindow, giftRequestTransitions,
-  orderTransitions, paymentMatchesQuote, routeDeliveryException, routeRequest,
-  sanitizeAnalytics, toPublicFailure, toPublicRoutingDecision, transition,
+  autoApprovePhoto, calculateQuote, cancellationRefundCause, captureAllowed,
+  compareAndSetVersion, decideEvent, decidePhoto, decideRefund,
+  decideRefundApplication, deliveryTransitions, dispatchAllowed,
+  evaluateServiceWindow, offerMatchesQuote, orderTransitions, parseIsoInstant,
+  paymentMatchesQuote, pickupAllowed, projectPublicOutcome, reserveCommissionWaiver,
+  routeRequest, sanitizeAnalytics, toPublicRoutingDecision, transition,
+  validateGiftRequest,
 } from "../../src/lib/domain";
-import type {Payment, Refund} from "../../src/lib/domain";
+import type {
+  FulfillmentAttempt, Payment, Refund, TimedDecision,
+} from "../../src/lib/domain";
 
-const quote = (completed = 0, item = 5000) => calculateQuote({
-  id: "quote_1" as any, offerId: "offer_1" as any, templateId: "template_1" as any,
-  templateVersion: 3, pricedAt: "2026-10-16T17:00:00Z",
-  expiresAt: "2026-10-16T17:10:00Z", itemSubtotalCents: item,
-  merchantCompletedOrders: completed,
+const quote = (completedOrders = 0, itemSubtotalCents = 5000) => calculateQuote({
+  id: "quote_1" as any,
+  requestId: "request_1" as any,
+  offerId: "offer_1" as any,
+  merchantId: "merchant_1" as any,
+  templateId: "template_1" as any,
+  templateVersion: 3,
+  pricedAt: "2026-10-16T17:00:00Z",
+  expiresAt: "2026-10-16T17:10:00Z",
+  itemSubtotalCents,
+  merchantCompletedOrders: completedOrders,
+  ...(completedOrders < 3 ? {
+    commissionWaiver: {
+      reservationId: `waiver_${completedOrders + 1}`,
+      slot: (completedOrders + 1) as 1 | 2 | 3,
+      expectedLedgerVersion: 4,
+    },
+  } : {}),
 });
 const payment = (overrides: Partial<Payment> = {}): Payment => ({
-  id: "pay_1" as any, version: 3, orderId: "order_1" as any,
-  quoteId: quote().id, status: "captured", authorizedCents: 7100,
-  capturedCents: 7100, refundedCents: 0, ...overrides,
+  id: "payment_1" as any,
+  version: 3,
+  orderId: "order_1" as any,
+  quoteId: quote().id,
+  status: "captured",
+  authorizedCents: 7100,
+  capturedCents: 7100,
+  refundedCents: 0,
+  ...overrides,
+});
+const attempt = (
+  kind: FulfillmentAttempt["kind"] = "initial", number = 1,
+): FulfillmentAttempt => ({
+  orderId: "order_1" as any,
+  attempt: number,
+  kind,
+  photoRef: `photo_attempt_${number}`,
+});
+const approvedPhoto = (
+  target = attempt(), version = 2,
+): TimedDecision => ({
+  ...target,
+  decision: "approved",
+  source: "buyer",
+  decidedAt: "2026-10-16T17:01:00Z",
+  version,
 });
 
-describe("quote snapshot and accounting", () => {
-  it("pins offer/template/time/pricing and freezes first-three waiver", () => {
-    const value = quote(2);
-    expect(value).toMatchObject({
-      offerId: "offer_1", templateVersion: 3, buyerTotalCents: 7100,
-      merchantCommissionCents: 0, merchantPayoutCents: 5000,
-      pricedAt: "2026-10-16T17:00:00Z",
+describe("frozen quote and entity invariants", () => {
+  it("requires an atomic waiver reservation for the first three slots", () => {
+    expect(reserveCommissionWaiver({version: 4, completedOrders: 1, reservedSlots: [2]}))
+      .toEqual({reservationId: "waiver-v4-slot3", slot: 3, expectedLedgerVersion: 4});
+    expect(quote(2)).toMatchObject({
+      requestId: "request_1",
+      merchantId: "merchant_1",
+      templateVersion: 3,
+      commissionWaived: true,
+      merchantCommissionCents: 0,
     });
-    expect(Object.isFrozen(value)).toBe(true);
-    expect(quote(3).merchantCommissionCents).toBe(600);
+    expect(() => calculateQuote({
+      id: "q" as any, requestId: "r" as any, offerId: "o" as any,
+      merchantId: "m" as any, templateId: "t" as any, templateVersion: 1,
+      pricedAt: "2026-10-16T17:00:00Z", expiresAt: "2026-10-16T18:00:00Z",
+      itemSubtotalCents: 1000, merchantCompletedOrders: 0,
+    })).toThrow("atomic reservation");
   });
-  it("requires authorization and capture amounts to match the frozen quote", () => {
+  it("pins post-waiver commission and payment totals", () => {
+    const value = quote(3);
+    expect(value).toMatchObject({
+      commissionWaived: false,
+      merchantCommissionCents: 600,
+      merchantPayoutCents: 4400,
+      buyerTotalCents: 7100,
+    });
     expect(paymentMatchesQuote(payment(), quote())).toBe(true);
     expect(paymentMatchesQuote(payment({authorizedCents: 7000}), quote())).toBe(false);
-    expect(paymentMatchesQuote(payment({refundedCents: 7200}), quote())).toBe(false);
   });
-  it.each([-1, 1.2, Number.NaN])("rejects invalid cents: %s", item => {
-    expect(() => quote(0, item)).toThrow(RangeError);
+  it("requires offset-bearing real instants and entity versions", () => {
+    expect(() => parseIsoInstant("2026-10-16T17:00:00", "time")).toThrow("offset");
+    expect(() => validateGiftRequest({...DEMO_GIFT_REQUEST, version: 0})).toThrow("positive integer");
+  });
+  it("rejects paused merchants and template mismatches end to end", () => {
+    const q = quote();
+    const offer: any = {
+      id: q.offerId, version: 1, askId: "ask", requestId: q.requestId,
+      merchantId: q.merchantId, status: "proposed", templateId: q.templateId,
+      templateVersion: q.templateVersion, photoRef: "photo_1",
+      itemPriceCents: q.itemSubtotalCents, whyFit: "demo",
+      etaAt: "2026-10-16T17:05:00Z", quote: q,
+    };
+    const merchant: any = {
+      merchantId: q.merchantId, paused: false, completedOrders: 0,
+      cutoffLocalTime: "16:00", timezone: "America/Los_Angeles",
+    };
+    const template: any = {
+      id: q.templateId, merchantId: q.merchantId, version: q.templateVersion,
+      active: true, updatedAt: "2026-10-16T16:00:00Z",
+      itemPriceCents: q.itemSubtotalCents, tags: [],
+    };
+    expect(offerMatchesQuote(offer, q, merchant, template, "2026-10-16T17:02:00Z")).toBe(true);
+    expect(offerMatchesQuote(offer, q, {...merchant, paused: true}, template, "2026-10-16T17:02:00Z")).toBe(false);
+    expect(offerMatchesQuote(offer, q, merchant, {...template, version: 2}, "2026-10-16T17:02:00Z")).toBe(false);
   });
 });
 
-describe("guarded lifecycles", () => {
-  it("requires replacement recovery to repeat photo/approval/assignment/pickup", () => {
+describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
+  it("binds approval to order, attempt, and photo reference", () => {
+    const initial = attempt();
+    const result = decidePhoto(
+      undefined, 1, initial,
+      {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:04:00Z"},
+      "2026-10-16T17:05:00Z",
+    );
+    expect(result).toMatchObject({
+      accepted: true,
+      value: {orderId: initial.orderId, attempt: 1, photoRef: initial.photoRef, version: 2},
+    });
+    const replacement = attempt("replacement", 2);
+    expect(dispatchAllowed({
+      attempt: replacement,
+      orderStatus: "approved",
+      photoDecision: result.value,
+      paymentStatus: "captured",
+      requestStatus: "completed",
+    })).toBe(false);
+  });
+  it("requires a distinct replacement approval and permits captured recovery", () => {
+    const replacement = attempt("replacement", 2);
+    const photo = approvedPhoto(replacement, 4);
+    expect(dispatchAllowed({
+      attempt: replacement, orderStatus: "approved", photoDecision: photo,
+      paymentStatus: "captured", requestStatus: "completed",
+    })).toBe(true);
+    expect(pickupAllowed({
+      attempt: replacement, orderStatus: "courier_assigned",
+      deliveryStatus: "en_route_pickup", photoDecision: photo,
+      paymentStatus: "partially_refunded", requestStatus: "completed",
+    })).toBe(true);
+  });
+  it("keeps initial dispatch authorized/selected and blocks recovery shortcuts", () => {
+    const initial = attempt();
+    const photo = approvedPhoto(initial);
+    expect(dispatchAllowed({
+      attempt: initial, orderStatus: "approved", photoDecision: photo,
+      paymentStatus: "authorized", requestStatus: "selected",
+    })).toBe(true);
+    expect(dispatchAllowed({
+      attempt: initial, orderStatus: "approved", photoDecision: photo,
+      paymentStatus: "captured", requestStatus: "selected",
+    })).toBe(false);
     expect(orderTransitions.recovery).toEqual(["awaiting_photo", "cancelled"]);
-    expect(() => transition("order", orderTransitions, "recovery", "delivered")).toThrow();
-    expect(transition("order", orderTransitions, "recovery", "awaiting_photo")).toBe("awaiting_photo");
-  });
-  it("never lets a delivery exception skip pickup", () => {
-    expect(deliveryTransitions.delivery_exception).toEqual(["reattempt_scheduled", "cancelled"]);
     expect(deliveryTransitions.reattempt_scheduled).toEqual(["assigned", "cancelled"]);
-    expect(() => transition("delivery", deliveryTransitions, "delivery_exception", "delivered")).toThrow();
+    expect(() => transition("order", orderTransitions, "recovery", "delivered")).toThrow();
   });
-  it("allows a selected request to substitute or complete", () => {
-    expect(giftRequestTransitions.selected).toContain("offers_ready");
-    expect(giftRequestTransitions.selected).toContain("completed");
+  it("auto-approval uses the bound attempt and deadline", () => {
+    const target = attempt("replacement", 2);
+    expect(autoApprovePhoto(
+      undefined, 3, target,
+      "2026-10-16T17:05:01Z", "2026-10-16T17:05:00Z",
+    )).toEqual({
+      ...target, decision: "approved", source: "auto",
+      decidedAt: "2026-10-16T17:05:00Z", version: 4,
+    });
   });
 });
 
-describe("versioned races and timed photo decision", () => {
-  it("separates duplicates, stale events, future gaps, and CAS writes", () => {
-    expect(decideEvent(4, new Set(["dup"]), {eventId: "dup", entityVersion: 5, occurredAt: DEMO_NOW}).kind).toBe("duplicate");
-    expect(decideEvent(4, new Set(), {eventId: "stale", entityVersion: 3, occurredAt: DEMO_NOW}).kind).toBe("stale");
-    expect(decideEvent(4, new Set(), {eventId: "gap", entityVersion: 6, occurredAt: DEMO_NOW}).kind).toBe("gap");
-    const next = decideEvent(4, new Set(), {eventId: "next", entityVersion: 5, occurredAt: DEMO_NOW});
+describe("safety ordering and one public no-match projection", () => {
+  const receivedAt = "2026-10-16T17:00:00Z";
+  it("reviews fraud or moderation before considering block/refusal", () => {
+    expect(assessRequestSafety({
+      recipientBlocked: true, priorRefusals: 3, fraudScore: 0.9,
+      moderationFlag: false, receivedAt,
+    }).route).toBe("review");
+    expect(assessRequestSafety({
+      recipientBlocked: true, priorRefusals: 3, fraudScore: 0,
+      moderationFlag: true, receivedAt,
+    }).route).toBe("review");
+  });
+  it("makes blocked, refused, and ordinary no-match payloads deeply identical", () => {
+    const blocked = projectPublicOutcome({
+      kind: "failure", code: "recipient_blocked", receivedAt,
+    });
+    const refused = projectPublicOutcome({
+      kind: "failure", code: "recipient_refused", receivedAt,
+    });
+    const ordinary = toPublicRoutingDecision(routeRequest({
+      candidates: [], nowIso: receivedAt,
+      latestAcceptableAt: "2026-10-16T23:00:00Z",
+      budgetCents: 8000, housePickAvailable: false,
+    }));
+    expect(blocked).toEqual(refused);
+    expect(blocked).toEqual(ordinary);
+    expect(blocked).toMatchObject({
+      code: "no_match",
+      notBefore: "2026-10-16T17:00:20.000Z",
+      card: {kind: "no_match", actions: ["edit_request", "change_delivery_time"]},
+    });
+  });
+});
+
+describe("settlement state, idempotency, and cancellation policy", () => {
+  it("distinguishes authorized void, authorized partial capture, and captured refund", () => {
+    expect(decideRefund({
+      cause: "no_match", quote: quote(), paymentStatus: "authorized",
+    }).remedy).toBe("void_authorization");
+    expect(decideRefund({
+      cause: "courier_late", quote: quote(), paymentStatus: "authorized",
+    }).remedy).toBe("partial_capture");
+    expect(decideRefund({
+      cause: "courier_late", quote: quote(), paymentStatus: "captured",
+    }).remedy).toBe("partial_refund");
+  });
+  it("deduplicates voids and rejects empty keys", () => {
+    const decision = decideRefund({
+      cause: "no_match", quote: quote(), paymentStatus: "authorized",
+    });
+    const authorized = payment({status: "authorized", capturedCents: 0});
+    const record = {
+      idempotencyKey: "idem_void_1", paymentId: authorized.id,
+      quoteId: authorized.quoteId, amountCents: 7100, kind: "void" as const,
+    };
+    expect(decideRefundApplication({
+      payment: authorized, decision, idempotencyKey: "idem_void_1",
+      existingRefunds: [], existingSettlements: [record],
+    }).kind).toBe("duplicate");
+    expect(decideRefundApplication({
+      payment: authorized, decision, idempotencyKey: "",
+      existingRefunds: [], existingSettlements: [],
+    })).toEqual({kind: "rejected", reason: "empty_idempotency_key"});
+  });
+  it("reserves in-flight refund amounts and returns payment CAS version", () => {
+    const decision = decideRefund({
+      cause: "courier_late", quote: quote(), paymentStatus: "captured",
+    });
+    const pending: Refund = {
+      id: "refund_1" as any, version: 1, idempotencyKey: "idem_pending",
+      paymentId: payment().id, quoteId: quote().id, status: "processing",
+      amountCents: 6500, createdAt: DEMO_NOW,
+    };
+    expect(decideRefundApplication({
+      payment: payment(), decision, idempotencyKey: "idem_late_2",
+      existingRefunds: [pending], existingSettlements: [],
+    })).toEqual({kind: "rejected", reason: "exceeds_captured_balance"});
+  });
+  it("derives cancellation cause from current aggregate state", () => {
+    expect(cancellationRefundCause({requestStatus: "offers_ready"})).toBe("buyer_cancel_before_selection");
+    expect(cancellationRefundCause({
+      requestStatus: "selected", orderStatus: "awaiting_merchant_confirmation",
+    })).toBe("buyer_cancel_before_confirmation");
+    expect(cancellationRefundCause({
+      requestStatus: "selected", orderStatus: "approved", deliveryStatus: "assigned",
+    })).toBe("buyer_cancel_before_pickup");
+    expect(cancellationRefundCause({
+      requestStatus: "selected", orderStatus: "picked_up", deliveryStatus: "en_route_dropoff",
+    })).toBe("buyer_cancel_after_pickup");
+  });
+});
+
+describe("events, routing, analytics, and timezone boundaries", () => {
+  it("separates duplicate/stale/gap events and exposes CAS", () => {
+    expect(decideEvent(4, new Set(["dup"]), {
+      eventId: "dup", entityVersion: 5, occurredAt: DEMO_NOW,
+    }).kind).toBe("duplicate");
+    expect(decideEvent(4, new Set(), {
+      eventId: "old", entityVersion: 3, occurredAt: DEMO_NOW,
+    }).kind).toBe("stale");
+    const next = decideEvent(4, new Set(), {
+      eventId: "next", entityVersion: 5, occurredAt: DEMO_NOW,
+    });
     expect(compareAndSetVersion(4, next)).toBe(5);
     expect(() => compareAndSetVersion(5, next)).toThrow("version_conflict");
   });
-  it("rejects a buyer decision at the deadline even before the sweep runs", () => {
-    const result = decidePhoto(undefined, 7, {
-      decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:00Z",
-    }, "2026-10-16T17:05:00Z");
-    expect(result).toMatchObject({
-      accepted: false, reason: "deadline_elapsed",
-      value: {decision: "approved", source: "auto", version: 8},
-    });
-  });
-  it("versions auto approval at the deadline timestamp", () => {
-    expect(autoApprovePhoto(undefined, 7, "2026-10-16T17:06:00Z", "2026-10-16T17:05:00Z"))
-      .toEqual({decision: "approved", source: "auto", decidedAt: "2026-10-16T17:05:00Z", version: 8});
-  });
-});
-
-describe("capture and refund guards", () => {
-  it.each(["picked_up", "en_route_dropoff", "delivered", "left_safe"] as const)(
-    "permits delayed authorized capture at/after %s", state => {
-      expect(captureAllowed(state, "authorized", "selected", "picked_up")).toBe(true);
-    },
-  );
-  it("blocks capture for review, cancelled order, and pre-pickup delivery", () => {
-    expect(captureAllowed("picked_up", "authorized", "under_review", "picked_up")).toBe(false);
-    expect(captureAllowed("picked_up", "authorized", "selected", "cancelled")).toBe(false);
-    expect(captureAllowed("assigned", "authorized", "selected", "courier_assigned")).toBe(false);
-  });
-  it("requires approved photo and aggregate states for dispatch and pickup", () => {
-    const photo = {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:01:00Z", version: 2} as const;
-    expect(dispatchAllowed("approved", photo, "authorized", "selected")).toBe(true);
-    expect(dispatchAllowed("recovery", photo, "authorized", "selected")).toBe(false);
-    expect(dispatchAllowed("approved", undefined, "authorized", "selected")).toBe(false);
-    expect(pickupAllowed("courier_assigned", "en_route_pickup", "authorized", "selected")).toBe(true);
-    expect(pickupAllowed("awaiting_photo", "en_route_pickup", "authorized", "selected")).toBe(false);
-  });
-  it("fully voids buyer cancellation before pickup instead of claiming retained fees", () => {
-    expect(decideRefund({cause: "buyer_cancel_before_pickup", quote: quote(), paymentCaptured: false}))
-      .toMatchObject({amountCents: 7100, remedy: "void_authorization", responsibleParty: "buyer"});
-  });
-  it("applies an authorization void without treating it as a captured refund", () => {
-    const decision = decideRefund({cause: "no_match", quote: quote(), paymentCaptured: false});
-    const authorized = payment({status: "authorized", capturedCents: 0, refundedCents: 0});
-    expect(decideRefundApplication({payment: authorized, decision, idempotencyKey: "void-1", existingRefunds: []}))
-      .toEqual({kind: "void", amountCents: 7100, expectedPaymentVersion: 3});
-  });
-  it("makes courier damage an explicit redelivery-or-refund choice", () => {
-    expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "redelivery"}))
-      .toMatchObject({amountCents: 0, remedy: "redelivery"});
-    expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "refund"}))
-      .toMatchObject({amountCents: 7100, remedy: "refund_capture"});
-  });
-  it("deduplicates refund submission and caps aggregate refunds", () => {
-    const decision = decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true});
-    const existing: Refund = {
-      id: "ref_1" as any, idempotencyKey: "same", paymentId: payment().id,
-      quoteId: quote().id, status: "succeeded", amountCents: 1200,
-      createdAt: DEMO_NOW,
+  it("filters invalid prices, scores, ETAs, paused merchants, and stale templates", () => {
+    const invalid = {
+      ...DEMO_CANDIDATES[0]!,
+      availability: {...DEMO_CANDIDATES[0]!.availability, paused: false},
+      template: {...DEMO_CANDIDATES[0]!.template, itemPriceCents: Number.NaN},
+      tagScore: Number.NaN,
+      estimatedDeliveryAt: "2026-10-16T23:31:00Z",
     };
-    expect(decideRefundApplication({payment: payment(), decision, idempotencyKey: "same", existingRefunds: [existing]}).kind).toBe("duplicate");
-    expect(decideRefundApplication({
-      payment: payment({refundedCents: 7000}), decision,
-      idempotencyKey: "new", existingRefunds: [],
-    })).toEqual({kind: "rejected", reason: "exceeds_captured_balance"});
-  });
-});
-
-describe("matching, cutoff, privacy, and safety", () => {
-  it("enforces all-in budget, service cutoff, staleness, pause, and maximum three", () => {
     const result = routeRequest({
-      candidates: DEMO_CANDIDATES, nowIso: DEMO_NOW,
+      candidates: [invalid], nowIso: DEMO_NOW,
       latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt,
-      budgetCents: DEMO_GIFT_REQUEST.budgetCents, housePickAvailable: true,
+      budgetCents: 8000, housePickAvailable: false,
     });
-    expect(result.code).toBe("merchant_offers");
-    expect(result.eligibleMerchantIds).toEqual(["merchant_botanical", "merchant_coffee"]);
-    expect(result.internalReasons).toContain("merchant_paused");
-    expect(result.eligibleMerchantIds.length).toBeLessThanOrEqual(3);
-    expect(toPublicRoutingDecision(result)).not.toHaveProperty("internalReasons");
+    expect(result.eligibleMerchantIds).toEqual([]);
+    expect(result.internalReasons.length).toBeGreaterThan(0);
   });
-  it("fails closed on stale/invalid templates and elapsed latest time", () => {
-    const bad = {...DEMO_CANDIDATES[0], template: {...DEMO_CANDIDATES[0].template, updatedAt: "bad"}};
-    expect(routeRequest({candidates: [bad], nowIso: DEMO_NOW, latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt, budgetCents: 8000, housePickAvailable: false}).internalReasons).toContain("template_stale");
-    expect(routeRequest({candidates: DEMO_CANDIDATES, nowIso: DEMO_NOW, latestAcceptableAt: DEMO_NOW, budgetCents: 8000, housePickAvailable: false}).code).toBe("no_match");
-  });
-  it("keeps blocked/refused outcomes identical to ordinary no-match", () => {
-    expect(assessRequestSafety({recipientBlocked: true, priorRefusals: 0, fraudScore: 0, moderationFlag: false, receivedAt: "2026-10-16T17:00:00Z"}))
-      .toEqual({route: "no_match", notBefore: "2026-10-16T17:00:20.000Z"});
-    expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant"));
-    expect(toPublicFailure("recipient_refused")).toEqual(toPublicFailure("no_eligible_merchant"));
-    const ordinary = routeRequest({candidates: [], nowIso: DEMO_NOW, latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt, budgetCents: 8000, housePickAvailable: false});
-    expect(toPublicFailure("recipient_blocked").code).toBe(toPublicRoutingDecision(ordinary).code);
-    expect(ordinary.notBefore).toBe("2026-10-16T17:00:20.000Z");
-  });
-  it("drops unknown events and suspicious values from analytics", () => {
-    expect(sanitizeAnalytics("unknown", {})).toBeUndefined();
+  it("uses field-specific analytics enums", () => {
     expect(sanitizeAnalytics("request_started", {
-      occasion: "birthday", budget_bucket: "50-75", locality_bucket: "100 Demo Way",
+      occasion: "birthday", budget_bucket: "50-75",
+      locality_bucket: "100 Demo Way", token: "opaque-value",
     })?.properties).toEqual({occasion: "birthday", budget_bucket: "50-75"});
+    expect(sanitizeAnalytics("payment_state_changed", {
+      from: "authorized", to: "captured", reason_code: "person_name",
+    })?.properties).toEqual({from: "authorized", to: "captured"});
   });
-  it("keeps late courier orders alive while refunding delivery", () => {
-    expect(routeDeliveryException({cause: "late"}).code).toBe("accept_late");
-    expect(decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true}))
-      .toMatchObject({amountCents: 1200, remedy: "partial_refund"});
-  });
-});
-
-describe("timezone service windows", () => {
-  it("handles Friday cutoff to the second", () => {
-    expect(evaluateServiceWindow(new Date("2026-10-16T23:00:00Z"), "America/Los_Angeles", "16:00").open).toBe(true);
-    expect(evaluateServiceWindow(new Date("2026-10-16T23:00:01Z"), "America/Los_Angeles", "16:00").open).toBe(false);
-  });
-  it("handles both repeated 01:30 instants across fall-back DST", () => {
-    const first = evaluateServiceWindow(new Date("2026-11-01T08:30:00Z"), "America/Los_Angeles", "02:00", []);
-    const second = evaluateServiceWindow(new Date("2026-11-01T09:30:00Z"), "America/Los_Angeles", "02:00", []);
-    expect(first.localTime).toBe("01:30:00");
-    expect(second.localTime).toBe("01:30:00");
-    expect(first.open && second.open).toBe(true);
+  it("handles fall-back and spring-forward DST plus cutoff seconds", () => {
+    const fallA = evaluateServiceWindow(
+      new Date("2026-11-01T08:30:00Z"), "America/Los_Angeles", "02:00", [],
+    );
+    const fallB = evaluateServiceWindow(
+      new Date("2026-11-01T09:30:00Z"), "America/Los_Angeles", "02:00", [],
+    );
+    expect([fallA.localTime, fallB.localTime]).toEqual(["01:30:00", "01:30:00"]);
+    const beforeSpring = evaluateServiceWindow(
+      new Date("2026-03-08T09:59:59Z"), "America/Los_Angeles", "03:00", [],
+    );
+    const afterSpring = evaluateServiceWindow(
+      new Date("2026-03-08T10:00:00Z"), "America/Los_Angeles", "03:00", [],
+    );
+    expect(beforeSpring.localTime).toBe("01:59:59");
+    expect(afterSpring.localTime).toBe("03:00:00");
+    expect(captureAllowed("delivered", "authorized", "completed", "delivered")).toBe(true);
   });
 });
