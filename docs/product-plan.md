@@ -4,7 +4,7 @@ Status: reviewed build plan for a non-production demo. No live payments, message
 
 ## Product thesis
 
-NearGift helps a remote or time-poor sender arrange a thoughtful local gift for same-day delivery without guessing what is actually available. The sender supplies recipient traits, occasion (`birthday`, `thank-you`, or `get-well`), budget, delivery address, and latest acceptable delivery time. NearGift asks eligible local shops; up to three respond from versioned, ready-to-pack templates with a current photo, exact price, rationale, and ETA. The sender chooses one, the merchant confirms and packs it, the sender approves the packed photo, and a courier completes delivery.
+NearGift helps a remote or time-poor sender arrange a thoughtful local gift for same-day delivery without guessing what is actually available. The sender supplies recipient traits, occasion (`birthday`, `thank-you`, or `get-well`), budget, delivery address, and latest acceptable delivery time. NearGift asks eligible local shops; up to three respond from versioned, ready-to-pack templates with a current photo, exact price, rationale, and ETA. The sender chooses one; selection creates an order and fake authorization must succeed before the merchant is asked to confirm. The merchant then packs it, the sender approves the packed photo, and a courier completes delivery.
 
 The initial wedge is deliberately narrow: remote/busy senders, a small service area, the three occasions above, ready templates rather than arbitrary custom sourcing, and assisted operations when automation cannot safely recover.
 
@@ -26,7 +26,7 @@ V1 does not include nationwide coverage, open-ended chat-based concierge sourcin
 
 - Sender curation fee: USD 9 per completed order, displayed before selection/authorization.
 - Delivery: USD 12 flat in the demo/service-zone model; pilot economics must validate this price.
-- Merchant commission: 12% of merchandise subtotal; first three completed merchant orders are commission-waived.
+- Merchant commission: 12% of merchandise subtotal; first three completed merchant orders are commission-waived. The demo still calculates the commission, credits the same amount back to merchant payable, and debits a platform-funded promotion/waiver expense, so the merchant bears no commission while economics remain visible.
 - Taxes, processor fees, tips, refunds, chargebacks, courier overages, and merchant payouts are separate ledger lines.
 - Demo mode uses a deterministic fake ledger. It does not move money or imply settlement.
 
@@ -36,13 +36,13 @@ V1 does not include nationwide coverage, open-ended chat-based concierge sourcin
 2. Policy checks validate service area, cutoff, risky content/items, address completeness, hospital constraints, and fraud signals.
 3. Eligibility selects a small merchant set using business calendars, stock-check freshness, distance, capability, and workload.
 4. `MerchantAsk`s go to eligible shops. A shop answers from a `TemplateVersion`, creating an immutable `PriceQuote`, rationale, ETA, and expiring stock reservation.
-5. The sender sees at most three comparable proposals. Declines, expiry, stock races, and auto-substitution rules are explicit.
-6. Selection prompts merchant confirmation. The fake payment flow models setup/payment-method readiness, authorization, later capture, failure, release, and refund.
+5. The sender sees at most three comparable proposals. Merchant declines, expiry, stock races, and any sender-consented auto-substitution are handled only before selection.
+6. Selection atomically creates the order in `PENDING_AUTHORIZATION` and commits its reservation. Fake authorization must succeed before transition to `PENDING_MERCHANT_CONFIRM`. A decline closes the order, releases the reservation, and returns the sender to currently valid proposals; because no capture occurred this is an authorization release/no charge, never a refund. Later capture, failure, release, and post-capture refund remain separately modeled.
 7. The merchant packs the selected version and uploads a packed photo. Material substitutions require explicit re-approval.
 8. Sender approves, or the configured timer auto-approves only when policy permits. Approval and merchant actions use compare-and-swap state transitions.
 9. Courier pickup transfers custody; successful pickup triggers capture in the proposed sequence. Delivery records evidence without exposing it broadly.
 10. Recovery handles late, damaged, refused, blocked, wrong-address, no-remedy, and payment/webhook anomalies. The ledger stays balanced and auditable.
-11. Retention keeps occasion type for sender convenience only with consent; recipient traits, address, notes, photos, and courier evidence expire on stricter schedules.
+11. Retention may keep a sender-entered occasion type and calendar date for sender convenience only with consent; it is not a recipient date of birth and may not be enriched into a recipient profile. Recipient traits, address, notes, photos, and courier evidence expire on stricter schedules and are never used to train models.
 
 ## Functional scope
 
@@ -51,13 +51,13 @@ V1 does not include nationwide coverage, open-ended chat-based concierge sourcin
 - Guided request form, clear availability disclaimer, address validation, service-zone and latest-time checks.
 - Proposal comparison showing merchant, versioned photo, included items, rationale, merchandise price, USD 9 curation, USD 12 delivery, tax placeholder, total, reservation expiry, and ETA.
 - Accessible status timeline, packed-photo review, approve/request-remedy controls, cancellation explanation, masked support view, and receipts.
-- Optional sender-account occasion retention; no recipient profile by default.
+- Optional sender-account retention of occasion type and a sender-entered calendar date; never treat it as recipient DOB, infer age/identity, enrich it into a recipient profile, or train on recipient content.
 
 ### Merchant experience
 
 - Onboarding, service radius, business calendar, cutoff, capacity/pause controls, staff RBAC, safe-item attestations, and daily stock check.
 - Ready-template authoring/versioning, exact component list, allergen/food flag, price, lead time, inventory, photo, substitution rules, and moderation state.
-- Ask inbox, accept/decline, quote preview, stock reservation, confirm, ready-by clock, packed-photo upload, and handoff confirmation.
+- Ask inbox, accept/decline before selection, quote preview, stock reservation, post-authorization confirm, ready-by clock, packed-photo upload, and handoff confirmation. Exact recipient address/contact is unavailable until merchant confirmation and then limited to fulfillment need.
 - Waiver counter and projected settlement view backed by ledger entries.
 
 ### Operations console
@@ -93,7 +93,7 @@ Build sender request, business calendars, service/cutoff policy, template/versio
 
 ### Phase 2 — fulfillment loop
 
-Build selection, merchant confirmation, fake authorize/capture/release/refund ledger, pack flow, packed photo, approval/auto-approval, courier assignment/pickup/delivery, notifications, timeline, and operator queues.
+Build selection/order creation, fake authorization and decline/release, merchant confirmation, capture/release/refund ledger, pack flow, mandatory packed photo, consent-snapshotted approval/auto-approval, courier assignment/pickup/delivery, fake notifications, timeline, and operator queues.
 
 ### Phase 3 — resilience and privacy
 
@@ -105,20 +105,20 @@ Seed isolated workspaces, run all scenarios at deterministic timestamps includin
 
 ### Phase 5 — pilot preparation (not automatically authorized)
 
-Only after legal/tax counsel resolves merchant-of-record and marketplace obligations, and after 10DLC/messaging, courier contracts/SLA, insurance, fraud operations, food/hospital safety, privacy notices, refunds, and incident processes are approved. Replace fake providers behind stable interfaces and complete sandbox certification before any live charge or message.
+Before ADR-001 is resolved, engineering may prove payment feasibility only in the selected provider’s sandbox. No real SMS/email recipient delivery or real courier dispatch is permitted. Only after legal/tax counsel resolves merchant-of-record and marketplace obligations, and after 10DLC/messaging, courier contracts/SLA, insurance, fraud operations, food/hospital safety, privacy notices, refunds, and incident processes are approved may separate live-provider implementation and certification begin.
 
 ## Four-review decision record
 
-1. Review 1 narrowed the wedge to remote/busy senders, constrained supply to ready templates, made the packed photo a trust checkpoint, chose setup/readiness → authorization → capture, and retained only sender occasion data with consent.
+1. Review 1 narrowed the wedge to remote/busy senders, constrained supply to ready templates, made the packed photo a trust checkpoint, chose setup/readiness → authorize at selection → merchant confirm → capture at verified pickup, and retained only sender-entered occasion type/date with consent (never recipient DOB).
 2. Review 2 reduced supply launch to five anchor merchants plus ten curated prospects, required a daily stock check, made recipient/fraud/food/hospital safety first-class, and established fill rate, on-time rate, concierge burden, and contribution margin as gates.
 3. Review 3 introduced immutable `TemplateVersion` and `PriceQuote`, `MerchantAsk`, stock reservations, business calendars, a ledger and recovery model, inbound event/consent records, transactional CAS transitions and outbox, privacy/RBAC tests, and explicit scope cuts.
 4. Review 4 required neutral full-refund outcomes for recipient block/refusal, encoded preparation/refund rules, prohibited query-side writes, isolated demo workspaces/fake clocks, approved BUILD for demo, and gated any live pilot on counsel, tax, 10DLC, couriers, fraud, and insurance.
 
 ## Prioritized backlog
 
-P0: workspace isolation; identities/RBAC; request validation; service/cutoff calendar; template versions; asks/quotes/reservations; proposal comparison; transaction-safe state machines; fake ledger; packed-photo approval; courier states; refund policy; outbox/inbox idempotency; audit; 26 scenarios; privacy deletion; operator recovery.
+P0 release gates: workspace isolation; identities/RBAC; request validation; service/cutoff calendar; template versions; asks/quotes/reservations; proposal comparison; transaction-safe state machines; fake ledger; mandatory packed-photo approval; courier states; deterministic refund/recovery policy; outbox/inbox idempotency; reconciliation; safety/moderation/fraud controls and appeal; recipient block/refusal; accessibility; audit; all 26 scenarios; privacy deletion; operator recovery and runbook.
 
-P1: merchant onboarding/capacity, moderation, fraud rules, dashboards, accessibility, notification preferences, recipient block/refusal, support exports, performance budgets, reconciliation and runbooks.
+P1 after the release gate: richer merchant dashboards, notification preferences, support exports, performance tuning, and operational convenience features that do not weaken P0 controls.
 
 P2 after measured demand: richer preferences, scheduled delivery, merchant analytics, courier optimization, additional occasions and zones. Explicitly defer personalization derived from recipient data.
 
