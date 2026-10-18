@@ -17,7 +17,7 @@ export const DEMO_GIFT_REQUEST: GiftRequest = Object.freeze({
   },
   latestAcceptableAt: "2026-10-16T23:30:00.000Z",
   createdAt: DEMO_NOW,
-});
+} satisfies GiftRequest);
 export const DEMO_CANDIDATES: readonly MatchCandidate[] = Object.freeze([
   {
     availability: {merchantId: merchantId("merchant_botanical"), paused: false, completedOrders: 1, cutoffLocalTime: "16:00", timezone: "America/Los_Angeles"},
@@ -34,4 +34,4 @@ export const DEMO_CANDIDATES: readonly MatchCandidate[] = Object.freeze([
     template: {id: templateId("tpl_paused"), merchantId: merchantId("merchant_paused"), version: 1, active: true, updatedAt: "2026-10-15T12:00:00.000Z", itemPriceCents: 3900, tags: ["birthday"]},
     distanceMiles: 1.1, tagScore: 0.99, estimatedDeliveryAt: "2026-10-16T21:30:00.000Z",
   },
-]);
+] satisfies readonly MatchCandidate[]);

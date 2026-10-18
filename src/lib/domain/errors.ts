@@ -4,7 +4,7 @@ export type DomainErrorCode =
   | "entity_invariant_failed";
 
 export class DomainError extends Error {
-  constructor(readonly code: DomainErrorCode, message = code) {
+  constructor(readonly code: DomainErrorCode, message: string = code) {
     super(message);
     this.name = "DomainError";
   }
