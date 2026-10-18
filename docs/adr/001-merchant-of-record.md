@@ -7,7 +7,7 @@
 
 ## Context
 
-NearGift connects a sender, local merchant, and courier; presents a combined checkout; proposes a USD 9 curation fee, USD 12 delivery fee, and 12% merchant commission with the first three merchant orders waived; and intends to authorize before fulfillment and capture at verified courier pickup. These product facts do not themselves determine which party is the merchant of record (MoR), marketplace facilitator, payment facilitator, agent, reseller, or contracting seller. Labels in code or UI cannot decide the legal and tax result.
+NearGift connects a sender, local merchant, and courier; presents a combined checkout; proposes a USD 9 curation fee, USD 12 delivery fee, and 12% merchant commission with the first three merchant orders waived; and intends to authorize before fulfillment, record `PICKUP_VERIFIED` while custody stays with the merchant, capture, and only after capture success transfer custody to `PICKED_UP`. These product facts do not themselves determine which party is the merchant of record (MoR), marketplace facilitator, payment facilitator, agent, reseller, or contracting seller. Labels in code or UI cannot decide the legal and tax result.
 
 The decision affects seller identification, receipts and card descriptors, sales-tax registration/collection/remittance, refund and cancellation obligations, merchant underwriting/KYC, restricted products, disputes/chargebacks, payout timing and reserves, unclaimed property, insurance, terms/privacy notices, and the feasibility of separate merchant/courier/platform ledger balances.
 
@@ -19,7 +19,7 @@ The domain model will keep money roles configurable and explicit:
 
 - immutable price and fee snapshots;
 - separate platform, merchant, courier, tax, refund, processor-clearing, promo-waiver, and loss accounts;
-- authorization/capture/refund commands through a provider port;
+- authorization, durable release/capture/refund-pending order states, and provider commands through a port;
 - contractual/legal role fields that are not inferred from transaction flow;
 - receipt/disclosure templates selected by an approved policy version;
 - reconciliation and audit links between provider objects and balanced ledger entries.
