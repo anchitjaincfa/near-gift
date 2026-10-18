@@ -46,7 +46,7 @@ Exact pilot SLAs depend on measured merchant/courier behavior and staffing.
 
 ### Sender cancellation by stage
 
-Before selection, close the request and held quote reservation with no money movement. In `PENDING_AUTHORIZATION`, cancel the pending fake authorization and release the committed reservation. From `PENDING_MERCHANT_CONFIRM` through courier assignment before pickup, release the authorization and reservation with no charge; do not call it a refund. After verified pickup/capture, issue the exact matrix refund while safe delivery/return continues. If capture or custody is ambiguous, enter `RECOVERY_PENDING` and perform no new money movement until reconciliation. Repeats are idempotent.
+Before selection, close the request and held quote reservation with no money movement. In `PENDING_AUTHORIZATION`, cancel the pending fake authorization and release the committed reservation. From `PENDING_MERCHANT_CONFIRM` through courier assignment before pickup, release the authorization and reservation with no charge; do not call it a refund. After verified pickup/capture, issue the exact matrix refund while safe delivery/return continues. If capture or custody is ambiguous, enter `RECOVERY_PENDING`; freeze money/payout but continue safety stop/return and sender service recovery until reconciliation. Repeats are idempotent.
 
 ### No match / insufficient proposals
 
@@ -70,11 +70,11 @@ Inspect order and packed versions plus command audit. The first valid CAS transi
 
 ### Courier late / delivery exception / damage
 
-Determine custody from signed events and evidence. Before pickup, a missed latest time or damage ends in courier cancellation plus authorization/reservation release and no charge unless the sender affirmatively accepts a revised ETA/repacked gift. After pickup/capture, a missed latest time or damage receives a full refund; a replacement occurs only with explicit sender acceptance, and courier/insurance allocation follows separately. If custody or capture is ambiguous, enter `RECOVERY_PENDING` and make no new money movement until reconciled.
+Determine custody from signed events and evidence. Before pickup, a missed latest time or damage ends in courier cancellation plus authorization/reservation release and no charge unless the sender affirmatively accepts a revised ETA/repacked gift. After pickup/capture, a missed latest time or damage receives a full refund; a replacement occurs only with explicit sender acceptance, and courier/insurance allocation follows separately. If custody or capture is ambiguous, enter `RECOVERY_PENDING`; freeze money/payout while safety stop/return and sender communication continue until reconciled.
 
 ### Wrong address
 
-Mask data in broad views. Before pickup, obtain sender correction and explicit re-quote/revised-promise consent or cancel and release authorization/reservation with no charge. After pickup, enter `RECOVERY_PENDING` while custody/reroute is established; make no new money movement, then issue a full demo refund if delivery cannot be completed. A platform validation error always receives a full post-capture refund or pre-capture release; never disclose recipient/courier location beyond need.
+Mask data in broad views. Before pickup, obtain sender correction and explicit re-quote/revised-promise consent or cancel and release authorization/reservation with no charge. After pickup, enter `RECOVERY_PENDING` while custody/reroute is established; freeze money/payout while safe reroute/return and sender communication continue, then issue a full demo refund if delivery cannot be completed. A platform validation error always receives a full post-capture refund or pre-capture release; never disclose recipient/courier location beyond need.
 
 ### Recipient block or refusal
 
