@@ -68,7 +68,7 @@ export type InternalFailureCode =
   | "moderation_hold" | "courier_late" | "courier_damage" | "unknown";
 export type PublicOutcomeCode =
   | "no_match" | "payment_not_completed" | "request_needs_review"
-  | "delivery_issue" | "try_again" | "merchant_offers" | "house_pick"
+  | "delivery_issue" | "try_again" | "option_unavailable" | "merchant_offers" | "house_pick"
   | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe" | "redelivery";
 export interface PublicOutcome {
   readonly code: PublicOutcomeCode;
@@ -82,6 +82,9 @@ export interface PublicOutcome {
 const NO_MATCH_FAILURES = [
   "no_eligible_merchant", "recipient_blocked", "recipient_refused", "repeat_refusal",
 ] as const satisfies readonly InternalFailureCode[];
+export function noMatchNotBefore(receivedAt: string): string {
+  return new Date(parseIsoInstant(receivedAt, "receivedAt") + 20_000).toISOString();
+}
 export function projectPublicOutcome(input:
   | {readonly kind: "no_match"; readonly receivedAt: string}
   | {readonly kind: "failure"; readonly code: InternalFailureCode; readonly receivedAt: string}
@@ -89,11 +92,11 @@ export function projectPublicOutcome(input:
 ): PublicOutcome {
   if (input.kind === "no_match"
       || (input.kind === "failure" && NO_MATCH_FAILURES.includes(input.code as typeof NO_MATCH_FAILURES[number]))) {
-    const receivedAt = parseIsoInstant(input.receivedAt, "receivedAt");
+    const notBefore = noMatchNotBefore(input.receivedAt);
     return Object.freeze({
       code: "no_match",
       message: "No suitable same-day option is available for this request.",
-      notBefore: new Date(receivedAt + 20_000).toISOString(),
+      notBefore,
       card: Object.freeze({
         kind: "no_match",
         actions: Object.freeze(["edit_request", "change_delivery_time"] as const),
@@ -105,8 +108,8 @@ export function projectPublicOutcome(input:
     card: Object.freeze({kind: "status", actions: Object.freeze([])}),
   });
   const mapped: Record<Exclude<InternalFailureCode, typeof NO_MATCH_FAILURES[number]>, PublicOutcome> = {
-    template_stale: {code: "no_match", message: "That option is no longer available.", card: {kind: "no_match", actions: ["edit_request"]}},
-    merchant_declined: {code: "no_match", message: "The selected shop could not confirm this order.", card: {kind: "no_match", actions: ["edit_request"]}},
+    template_stale: {code: "option_unavailable", message: "That option is no longer available.", card: {kind: "no_match", actions: ["edit_request"]}},
+    merchant_declined: {code: "option_unavailable", message: "The selected shop could not confirm this order.", card: {kind: "no_match", actions: ["edit_request"]}},
     payment_declined: {code: "payment_not_completed", message: "Payment could not be completed. Try another payment method.", card: {kind: "status", actions: ["retry_payment"]}},
     fraud_review: {code: "request_needs_review", message: "This request needs a brief review before it can continue.", card: {kind: "status", actions: []}},
     moderation_hold: {code: "request_needs_review", message: "This request needs a brief review before it can continue.", card: {kind: "status", actions: []}},
@@ -118,6 +121,6 @@ export function projectPublicOutcome(input:
   const outcome = mapped[key];
   return Object.freeze({...outcome, card: Object.freeze({...outcome.card, actions: Object.freeze(outcome.card.actions)})});
 }
-export function toPublicFailure(code: InternalFailureCode, receivedAt = "1970-01-01T00:00:00Z"): PublicOutcome {
+export function toPublicFailure(code: InternalFailureCode, receivedAt: string): PublicOutcome {
   return projectPublicOutcome({kind: "failure", code, receivedAt});
 }
