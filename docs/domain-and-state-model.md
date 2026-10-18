@@ -130,16 +130,17 @@ METHOD_READY -> AUTHORIZATION_PENDING
 AUTHORIZATION_PENDING -> AUTHORIZED | DECLINED | AUTH_CANCEL_PENDING | AUTH_TIMED_OUT
 AUTH_CANCEL_PENDING -> AUTH_CANCELLED | LATE_AUTHORIZED | AUTH_CANCEL_FAILED
 AUTH_TIMED_OUT -> LATE_AUTHORIZED | CLOSED
-LATE_AUTHORIZED -> RELEASE_PENDING
+LATE_AUTHORIZED -> VOID_PENDING
+VOID_PENDING -> VOIDED | VOID_FAILED
 AUTHORIZED -> RELEASE_PENDING | CAPTURE_PENDING
 RELEASE_PENDING -> RELEASED | RELEASE_FAILED
 CAPTURE_PENDING -> CAPTURED | CAPTURE_FAILED
 CAPTURED -> REFUND_PENDING
 REFUND_PENDING -> PARTIALLY_REFUNDED | REFUNDED | REFUND_FAILED
-AUTH_CANCEL_FAILED/RELEASE_FAILED/CAPTURE_FAILED/REFUND_FAILED -> RECOVERY_PENDING
+AUTH_CANCEL_FAILED/VOID_FAILED/RELEASE_FAILED/CAPTURE_FAILED/REFUND_FAILED -> RECOVERY_PENDING
 ```
 
-`METHOD_READY` is a hard selection guard: without it no order, committed reservation, or authorization command may be created. Pending authorization cancellation/timeout keeps the order in a non-merchant-contact state. A late authorization success after cancel/timeout must move through `LATE_AUTHORIZED -> RELEASE_PENDING`; it cannot revive the order. Release, capture, and refund failures enter recovery and never retry with a new idempotency key. Business outcome and provider projection are separate. Out-of-order events do not regress state. Capture is proposed at verified pickup; ADR-001 and processor rules may change this before pilot.
+`METHOD_READY` is a hard selection guard: without it no order, committed reservation, or authorization command may be created. Pending authorization cancellation/timeout keeps the order in a non-merchant-contact state. A late authorization success after cancel/timeout must move through `LATE_AUTHORIZED -> VOID_PENDING`; it cannot revive the order. Release, capture, and refund failures enter recovery and never retry with a new idempotency key. Business outcome and provider projection are separate. Out-of-order events do not regress state. Capture is proposed at verified pickup; ADR-001 and processor rules may change this before pilot.
 
 ### Recovery case
 
