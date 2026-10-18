@@ -1,4 +1,5 @@
-import type {GiftRequest,GiftRequestId,MatchCandidate,MerchantId,TemplateId} from "./index";
+import type {GiftRequest,GiftRequestId,MerchantId,TemplateId} from "./types";
+import type {MatchCandidate} from "./routing";
 const merchantId=(value:string)=>value as MerchantId;
 const templateId=(value:string)=>value as TemplateId;
 export const DEMO_NOW="2026-10-16T17:00:00.000Z";
