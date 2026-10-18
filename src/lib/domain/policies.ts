@@ -13,6 +13,7 @@ export interface FulfillmentAttempt {
 export interface TimedDecision {
   readonly orderId: OrderId;
   readonly attempt: number;
+  readonly kind: FulfillmentAttempt["kind"];
   readonly photoRef: string;
   readonly decision: PhotoDecision;
   readonly source: "buyer" | "auto";
@@ -133,6 +134,7 @@ function photoMatches(attempt: FulfillmentAttempt, photo: TimedDecision | undefi
   return photo?.decision === "approved"
     && photo.orderId === attempt.orderId
     && photo.attempt === attempt.attempt
+    && photo.kind === attempt.kind
     && photo.photoRef === attempt.photoRef;
 }
 export function dispatchAllowed(input: {
