@@ -115,6 +115,7 @@ Counsel must approve jurisdictions and exact periods. These are conservative pro
 | Recipient exact address/contact/access data | 7 days after scenario reset | 30 days after completion; shorter where possible | field erase/key destruction; invalidate caches/search |
 | Gift note/free text | 7 days | 30 days after completion | hard delete; never use for training |
 | Recipient-owned block key | workspace life | while necessary to honor block; periodic necessity review | keyed pseudonym; exclude from sender DSR; remove only for verified recipient request or overriding legal obligation |
+| One-off recipient refusal event (not a block) | 7 days after scenario reset | 30 days after order physical resolution or dispute close | delete event detail/reason; retain only aggregate refusal outcome; never promote to persistent block/profile |
 | Merchant organization, location, staff and contract records | delete with demo workspace | relationship life + approved contractual/statutory period | remove staff identifiers promptly; restricted archive then purge |
 | Template version/components/moderation facts | workspace life | publication/merchant relationship life + 1 year proposed | delete content/object; retain minimal hash/version if required |
 | Template marketing photo | workspace life | publication life + 30 days | delete object and derivatives |
