@@ -158,7 +158,7 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
     });
     expect(() => decidePhoto(undefined, 1, target, {
       decision: "approved", source: "system", decidedAt: "2026-10-16T17:04:00Z",
-    } as any, "2026-10-16T17:05:00Z")).toThrow(expect.objectContaining({code: "entity_invariant_failed"}));
+    } as any, "2026-10-16T17:05:00Z")).toThrow("invalid photo attempt or decision");
   });
   it("rejects stale current decisions and isolates every photo binding field", () => {
     const initial = attempt();
