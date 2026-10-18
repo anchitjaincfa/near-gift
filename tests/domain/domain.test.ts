@@ -1,44 +1,171 @@
-import {describe,expect,it} from "vitest";
-import {ANALYTICS_SCHEMA,autoApprovePhoto,calculateQuote,captureAllowed,decideEvent,decideFirstWrite,decideMissedReadyBy,decidePhoto,decideRefund,deliveryTransitions,evaluateServiceWindow,giftRequestTransitions,mayCancel,orderTransitions,routeDeliveryException,routeRequest,sanitizeAnalytics,toPublicFailure,transition,assessRequestSafety,DEMO_CANDIDATES,DEMO_NOW} from "../../src/lib/domain";
+import {describe, expect, it} from "vitest";
+import {
+  DEMO_CANDIDATES, DEMO_GIFT_REQUEST, DEMO_NOW, assessRequestSafety,
+  autoApprovePhoto, calculateQuote, captureAllowed, compareAndSetVersion,
+  decideEvent, decidePhoto, decideRefund, decideRefundApplication,
+  deliveryTransitions, evaluateServiceWindow, giftRequestTransitions,
+  orderTransitions, paymentMatchesQuote, routeDeliveryException, routeRequest,
+  sanitizeAnalytics, toPublicFailure, toPublicRoutingDecision, transition,
+} from "../../src/lib/domain";
+import type {Payment, Refund} from "../../src/lib/domain";
 
-describe("immutable cents pricing",()=>{
- it("waives commission for a merchant's first three completed orders",()=>{const q=calculateQuote(5000,2);expect(q).toEqual({currency:"USD",itemSubtotalCents:5000,curationFeeCents:900,deliveryFeeCents:1200,buyerTotalCents:7100,merchantCommissionCents:0,merchantPayoutCents:5000,commissionWaived:true});expect(Object.isFrozen(q)).toBe(true);});
- it("charges 12% after the waiver without changing buyer fees",()=>{const q=calculateQuote(5001,3);expect(q.merchantCommissionCents).toBe(600);expect(q.merchantPayoutCents).toBe(4401);expect(q.buyerTotalCents).toBe(7101);});
- it.each([-1,1.2,Number.MAX_SAFE_INTEGER+1])("rejects invalid cents: %s",value=>expect(()=>calculateQuote(value,0)).toThrow(RangeError));
+const quote = (completed = 0, item = 5000) => calculateQuote({
+  id: "quote_1" as any, offerId: "offer_1" as any, templateId: "template_1" as any,
+  templateVersion: 3, pricedAt: "2026-10-16T17:00:00Z",
+  expiresAt: "2026-10-16T17:10:00Z", itemSubtotalCents: item,
+  merchantCompletedOrders: completed,
+});
+const payment = (overrides: Partial<Payment> = {}): Payment => ({
+  id: "pay_1" as any, version: 3, orderId: "order_1" as any,
+  quoteId: quote().id, status: "captured", authorizedCents: 7100,
+  capturedCents: 7100, refundedCents: 0, ...overrides,
 });
 
-describe("closed lifecycle transitions",()=>{
- it("supports the happy path and blocks impossible jumps",()=>{expect(transition("request",giftRequestTransitions,"draft","matching")).toBe("matching");expect(transition("order",orderTransitions,"courier_assigned","picked_up")).toBe("picked_up");expect(()=>transition("order",orderTransitions,"confirmed","delivered")).toThrow("Invalid order transition");});
- it("keeps terminal delivery states terminal",()=>expect(deliveryTransitions.delivered).toEqual([]));
- it("limits cancellation by stage",()=>{expect(mayCancel("before_pickup","buyer")).toBe(true);expect(mayCancel("after_pickup","buyer")).toBe(false);expect(mayCancel("after_pickup","platform")).toBe(true);});
+describe("quote snapshot and accounting", () => {
+  it("pins offer/template/time/pricing and freezes first-three waiver", () => {
+    const value = quote(2);
+    expect(value).toMatchObject({
+      offerId: "offer_1", templateVersion: 3, buyerTotalCents: 7100,
+      merchantCommissionCents: 0, merchantPayoutCents: 5000,
+      pricedAt: "2026-10-16T17:00:00Z",
+    });
+    expect(Object.isFrozen(value)).toBe(true);
+    expect(quote(3).merchantCommissionCents).toBe(600);
+  });
+  it("requires authorization and capture amounts to match the frozen quote", () => {
+    expect(paymentMatchesQuote(payment(), quote())).toBe(true);
+    expect(paymentMatchesQuote(payment({authorizedCents: 7000}), quote())).toBe(false);
+    expect(paymentMatchesQuote(payment({refundedCents: 7200}), quote())).toBe(false);
+  });
+  it.each([-1, 1.2, Number.NaN])("rejects invalid cents: %s", item => {
+    expect(() => quote(0, item)).toThrow(RangeError);
+  });
 });
 
-describe("races and idempotency",()=>{
- it("ignores duplicate and out-of-order events",()=>{expect(decideEvent(4,new Set(["evt_old"]),{eventId:"evt_old",entityVersion:5,occurredAt:DEMO_NOW}).kind).toBe("duplicate");expect(decideEvent(4,new Set(),{eventId:"evt_future",entityVersion:6,occurredAt:DEMO_NOW}).kind).toBe("out_of_order");expect(decideEvent(4,new Set(),{eventId:"evt_next",entityVersion:5,occurredAt:DEMO_NOW}).kind).toBe("apply");});
- it("makes first decision win",()=>expect(decideFirstWrite("approved","rejected")).toEqual({accepted:false,value:"approved"}));
- it("does not let a late reject override auto approval",()=>{const auto=autoApprovePhoto(undefined,"2026-10-16T17:05:01Z","2026-10-16T17:05:00Z")!;expect(decidePhoto(auto,{decision:"rejected",source:"buyer",decidedAt:"2026-10-16T17:05:02Z"})).toEqual({accepted:false,value:auto});});
+describe("guarded lifecycles", () => {
+  it("requires replacement recovery to repeat photo/approval/assignment/pickup", () => {
+    expect(orderTransitions.recovery).toEqual(["awaiting_photo", "cancelled"]);
+    expect(() => transition("order", orderTransitions, "recovery", "delivered")).toThrow();
+    expect(transition("order", orderTransitions, "recovery", "awaiting_photo")).toBe("awaiting_photo");
+  });
+  it("never lets a delivery exception skip pickup", () => {
+    expect(deliveryTransitions.delivery_exception).toEqual(["reattempt_scheduled", "cancelled"]);
+    expect(deliveryTransitions.reattempt_scheduled).toEqual(["assigned", "cancelled"]);
+    expect(() => transition("delivery", deliveryTransitions, "delivery_exception", "delivered")).toThrow();
+  });
+  it("allows a selected request to substitute or complete", () => {
+    expect(giftRequestTransitions.selected).toContain("offers_ready");
+    expect(giftRequestTransitions.selected).toContain("completed");
+  });
 });
 
-describe("refund responsibility and recovery",()=>{
- it("refunds only the delivery fee for courier lateness",()=>expect(decideRefund({cause:"courier_late",itemCents:5000,paymentCaptured:true})).toMatchObject({amountCents:1200,responsibleParty:"courier",remedy:"partial_refund"}));
- it("offers redelivery and full value after courier damage",()=>expect(decideRefund({cause:"courier_damaged",itemCents:5000,paymentCaptured:true})).toMatchObject({amountCents:7100,responsibleParty:"courier",remedy:"redelivery"}));
- it("requires review at the configured high-value threshold",()=>expect(decideRefund({cause:"platform_failure",itemCents:19_000,paymentCaptured:true})).toMatchObject({requiresManualApproval:true}));
- it("supports accept-late and cancel branches",()=>{expect(decideMissedReadyBy("cancel")).toEqual({route:"cancel_and_refund"});expect(decideMissedReadyBy("accept_late","2026-10-16T19:00:00Z").route).toBe("accept_late");});
+describe("versioned races and timed photo decision", () => {
+  it("separates duplicates, stale events, future gaps, and CAS writes", () => {
+    expect(decideEvent(4, new Set(["dup"]), {eventId: "dup", entityVersion: 5, occurredAt: DEMO_NOW}).kind).toBe("duplicate");
+    expect(decideEvent(4, new Set(), {eventId: "stale", entityVersion: 3, occurredAt: DEMO_NOW}).kind).toBe("stale");
+    expect(decideEvent(4, new Set(), {eventId: "gap", entityVersion: 6, occurredAt: DEMO_NOW}).kind).toBe("gap");
+    const next = decideEvent(4, new Set(), {eventId: "next", entityVersion: 5, occurredAt: DEMO_NOW});
+    expect(compareAndSetVersion(4, next)).toBe(5);
+    expect(() => compareAndSetVersion(5, next)).toThrow("version_conflict");
+  });
+  it("rejects a buyer decision at the deadline even before the sweep runs", () => {
+    const result = decidePhoto(undefined, 7, {
+      decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:00Z",
+    }, "2026-10-16T17:05:00Z");
+    expect(result).toMatchObject({
+      accepted: false, reason: "deadline_elapsed",
+      value: {decision: "approved", source: "auto", version: 8},
+    });
+  });
+  it("versions auto approval at the deadline timestamp", () => {
+    expect(autoApprovePhoto(undefined, 7, "2026-10-16T17:06:00Z", "2026-10-16T17:05:00Z"))
+      .toEqual({decision: "approved", source: "auto", decidedAt: "2026-10-16T17:05:00Z", version: 8});
+  });
 });
 
-describe("matching, delivery, and capture",()=>{
- it("returns at most three scored active nearby candidates",()=>{const result=routeRequest(DEMO_CANDIDATES,DEMO_NOW,true);expect(result.code).toBe("merchant_offers");expect(result.eligibleMerchantIds).toEqual(["merchant_botanical","merchant_coffee"]);expect(result.internalReasons).toContain("merchant_paused");});
- it("falls back to house pick, then no match",()=>{expect(routeRequest([],DEMO_NOW,true).code).toBe("house_pick");expect(routeRequest([],DEMO_NOW,false).code).toBe("no_match");});
- it("routes unavailable recipients safely",()=>{expect(routeDeliveryException({cause:"recipient_unavailable",safeDropAuthorized:true}).code).toBe("leave_safe");expect(routeDeliveryException({cause:"wrong_address"}).code).toBe("reattempt");});
- it("allows capture only for authorized payment at pickup",()=>{expect(captureAllowed("picked_up","authorized")).toBe(true);expect(captureAllowed("assigned","authorized")).toBe(false);});
+describe("capture and refund guards", () => {
+  it.each(["picked_up", "en_route_dropoff", "delivered", "left_safe"] as const)(
+    "permits delayed authorized capture at/after %s", state => {
+      expect(captureAllowed(state, "authorized", "selected", "picked_up")).toBe(true);
+    },
+  );
+  it("blocks capture for review, cancelled order, and pre-pickup delivery", () => {
+    expect(captureAllowed("picked_up", "authorized", "under_review", "picked_up")).toBe(false);
+    expect(captureAllowed("picked_up", "authorized", "selected", "cancelled")).toBe(false);
+    expect(captureAllowed("assigned", "authorized", "selected", "courier_assigned")).toBe(false);
+  });
+  it("fully voids buyer cancellation before pickup instead of claiming retained fees", () => {
+    expect(decideRefund({cause: "buyer_cancel_before_pickup", quote: quote(), paymentCaptured: false}))
+      .toMatchObject({amountCents: 7100, remedy: "void", responsibleParty: "buyer"});
+  });
+  it("makes courier damage an explicit redelivery-or-refund choice", () => {
+    expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "redelivery"}))
+      .toMatchObject({amountCents: 0, remedy: "redelivery"});
+    expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "refund"}))
+      .toMatchObject({amountCents: 7100, remedy: "refund"});
+  });
+  it("deduplicates refund submission and caps aggregate refunds", () => {
+    const decision = decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true});
+    const existing: Refund = {
+      id: "ref_1" as any, idempotencyKey: "same", paymentId: payment().id,
+      quoteId: quote().id, status: "succeeded", amountCents: 1200,
+      createdAt: DEMO_NOW,
+    };
+    expect(decideRefundApplication({payment: payment(), decision, idempotencyKey: "same", existingRefunds: [existing]}).kind).toBe("duplicate");
+    expect(decideRefundApplication({
+      payment: payment({refundedCents: 7000}), decision,
+      idempotencyKey: "new", existingRefunds: [],
+    })).toEqual({kind: "rejected", reason: "exceeds_captured_balance"});
+  });
 });
 
-describe("privacy and risk",()=>{
- it("emits only event allowlisted primitives",()=>{const event=sanitizeAnalytics("request_started",{occasion:"birthday",budget_bucket:"50-75",address:"100 Demo Way",token:"secret",extra:"drop"});expect(event.properties).toEqual({occasion:"birthday",budget_bucket:"50-75"});expect(Object.keys(ANALYTICS_SCHEMA)).toContain(event.name);});
- it("maps sensitive internal causes to generic public failures",()=>{expect(toPublicFailure("recipient_refused")).toEqual({code:"request_blocked",message:"This request cannot be completed."});expect(toPublicFailure("database_stack_trace").code).toBe("try_again");});
- it("blocks repeats and reviews risk without leaking reasons",()=>{expect(assessRequestSafety({recipientBlocked:true,priorRefusals:0,fraudScore:0,moderationFlag:false})).toEqual({route:"suspend",publicCode:"request_blocked"});expect(assessRequestSafety({recipientBlocked:false,priorRefusals:0,fraudScore:.9,moderationFlag:false}).route).toBe("review");});
+describe("matching, cutoff, privacy, and safety", () => {
+  it("enforces all-in budget, service cutoff, staleness, pause, and maximum three", () => {
+    const result = routeRequest({
+      candidates: DEMO_CANDIDATES, nowIso: DEMO_NOW,
+      latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt,
+      budgetCents: DEMO_GIFT_REQUEST.budgetCents, housePickAvailable: true,
+    });
+    expect(result.code).toBe("merchant_offers");
+    expect(result.eligibleMerchantIds).toEqual(["merchant_botanical", "merchant_coffee"]);
+    expect(result.internalReasons).toContain("merchant_paused");
+    expect(result.eligibleMerchantIds.length).toBeLessThanOrEqual(3);
+    expect(toPublicRoutingDecision(result)).not.toHaveProperty("internalReasons");
+  });
+  it("fails closed on stale/invalid templates and elapsed latest time", () => {
+    const bad = {...DEMO_CANDIDATES[0], template: {...DEMO_CANDIDATES[0].template, updatedAt: "bad"}};
+    expect(routeRequest({candidates: [bad], nowIso: DEMO_NOW, latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt, budgetCents: 8000, housePickAvailable: false}).internalReasons).toContain("template_stale");
+    expect(routeRequest({candidates: DEMO_CANDIDATES, nowIso: DEMO_NOW, latestAcceptableAt: DEMO_NOW, budgetCents: 8000, housePickAvailable: false}).code).toBe("no_match");
+  });
+  it("keeps blocked/refused outcomes identical to ordinary no-match", () => {
+    expect(assessRequestSafety({recipientBlocked: true, priorRefusals: 0, fraudScore: 0, moderationFlag: false}))
+      .toEqual({route: "delayed_no_match", publicFailure: "no_eligible_merchant"});
+    expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant"));
+    expect(toPublicFailure("recipient_refused")).toEqual(toPublicFailure("no_eligible_merchant"));
+  });
+  it("drops unknown events and suspicious values from analytics", () => {
+    expect(sanitizeAnalytics("unknown", {})).toBeUndefined();
+    expect(sanitizeAnalytics("request_started", {
+      occasion: "birthday", budget_bucket: "50-75", locality_bucket: "person@example.com",
+    })?.properties).toEqual({occasion: "birthday", budget_bucket: "50-75"});
+  });
+  it("keeps late courier orders alive while refunding delivery", () => {
+    expect(routeDeliveryException({cause: "late"}).code).toBe("accept_late");
+    expect(decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true}))
+      .toMatchObject({amountCents: 1200, remedy: "partial_refund"});
+  });
 });
 
-describe("local cutoff",()=>{
- it("evaluates Friday cutoff in the merchant timezone across DST-capable Intl",()=>{const before=evaluateServiceWindow(new Date("2026-10-16T22:59:00Z"),"America/Los_Angeles","16:00");const after=evaluateServiceWindow(new Date("2026-10-16T23:01:00Z"),"America/Los_Angeles","16:00");expect(before).toMatchObject({open:true,localWeekday:"Fri"});expect(after).toMatchObject({open:false,reason:"after_cutoff"});});
+describe("timezone service windows", () => {
+  it("handles Friday cutoff to the second", () => {
+    expect(evaluateServiceWindow(new Date("2026-10-16T23:00:00Z"), "America/Los_Angeles", "16:00").open).toBe(true);
+    expect(evaluateServiceWindow(new Date("2026-10-16T23:00:01Z"), "America/Los_Angeles", "16:00").open).toBe(false);
+  });
+  it("handles both repeated 01:30 instants across fall-back DST", () => {
+    const first = evaluateServiceWindow(new Date("2026-11-01T08:30:00Z"), "America/Los_Angeles", "02:00", []);
+    const second = evaluateServiceWindow(new Date("2026-11-01T09:30:00Z"), "America/Los_Angeles", "02:00", []);
+    expect(first.localTime).toBe("01:30:00");
+    expect(second.localTime).toBe("01:30:00");
+    expect(first.open && second.open).toBe(true);
+  });
 });
