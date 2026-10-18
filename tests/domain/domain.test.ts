@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {
   DEMO_CANDIDATES, DEMO_GIFT_REQUEST, DEMO_NOW, assessRequestSafety,
-  autoApprovePhoto, calculateQuote, captureAllowed, compareAndSetVersion,
+  autoApprovePhoto, calculateQuote, captureAllowed, dispatchAllowed, pickupAllowed, compareAndSetVersion,
   decideEvent, decidePhoto, decideRefund, decideRefundApplication,
   deliveryTransitions, evaluateServiceWindow, giftRequestTransitions,
   orderTransitions, paymentMatchesQuote, routeDeliveryException, routeRequest,
@@ -94,6 +94,14 @@ describe("capture and refund guards", () => {
     expect(captureAllowed("picked_up", "authorized", "selected", "cancelled")).toBe(false);
     expect(captureAllowed("assigned", "authorized", "selected", "courier_assigned")).toBe(false);
   });
+  it("requires approved photo and aggregate states for dispatch and pickup", () => {
+    const photo = {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:01:00Z", version: 2} as const;
+    expect(dispatchAllowed("approved", photo, "authorized", "selected")).toBe(true);
+    expect(dispatchAllowed("recovery", photo, "authorized", "selected")).toBe(false);
+    expect(dispatchAllowed("approved", undefined, "authorized", "selected")).toBe(false);
+    expect(pickupAllowed("courier_assigned", "en_route_pickup", "authorized", "selected")).toBe(true);
+    expect(pickupAllowed("awaiting_photo", "en_route_pickup", "authorized", "selected")).toBe(false);
+  });
   it("fully voids buyer cancellation before pickup instead of claiming retained fees", () => {
     expect(decideRefund({cause: "buyer_cancel_before_pickup", quote: quote(), paymentCaptured: false}))
       .toMatchObject({amountCents: 7100, remedy: "void_authorization", responsibleParty: "buyer"});
@@ -139,7 +147,7 @@ describe("matching, cutoff, privacy, and safety", () => {
   });
   it("keeps blocked/refused outcomes identical to ordinary no-match", () => {
     expect(assessRequestSafety({recipientBlocked: true, priorRefusals: 0, fraudScore: 0, moderationFlag: false, receivedAt: "2026-10-16T17:00:00Z"}))
-      .toEqual({route: "delayed_no_match", notBefore: "2026-10-16T17:00:20.000Z"});
+      .toEqual({route: "no_match", notBefore: "2026-10-16T17:00:20.000Z"});
     expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant"));
     expect(toPublicFailure("recipient_refused")).toEqual(toPublicFailure("no_eligible_merchant"));
   });
