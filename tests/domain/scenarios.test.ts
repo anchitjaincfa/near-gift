@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {
-  DEMO_SCENARIOS, assessRequestSafety, calculateQuote, cancellationRefundCause,
+  DEMO_SCENARIOS, assessRequestSafety, autoApprovePhoto, calculateQuote, cancellationRefundCause,
   captureAllowed, compareAndSetVersion, decideEvent, decideFirstWrite,
   decideMissedReadyBy, decidePhoto, decideRefund, decideRefundApplication,
   evaluateServiceWindow, mayCancel, offerTransitions, orderTransitions, paymentTransitions,
@@ -63,6 +63,8 @@ const behavior: Record<number, () => readonly string[]> = {
     expect(transition("offer", offerTransitions, "selected", "expired")).toBe("expired");
     expect(() => transition("offer", offerTransitions, "expired", "merchant_confirmed")).toThrow();
     expect(() => transition("payment", paymentTransitions, "captured", "captured")).toThrow();
+    expect(() => transition("payment", paymentTransitions, "authorized", "authorization_pending")).toThrow();
+    expect(decideEvent(3, new Set(), {eventId: "late-confirm", entityVersion: 3, occurredAt: "2026-10-16T17:01:00Z"}).kind).toBe("stale");
     return ["expired_offer_ignored", "buyer_not_double_charged"];
   },
   6: () => {
@@ -97,9 +99,11 @@ const behavior: Record<number, () => readonly string[]> = {
     return ["cancelled", "full_refund"];
   },
   10: () => {
-    const first = decidePhoto(undefined, 1, photoAttempt, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:04:00Z"}, "2026-10-16T17:05:00Z");
-    const second = decidePhoto(first.value, 2, photoAttempt, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:04:01Z"}, "2026-10-16T17:05:00Z");
-    expect(second).toMatchObject({accepted: false, reason: "already_decided", value: {decision: "approved"}});
+    const auto = autoApprovePhoto(undefined, 1, photoAttempt, "2026-10-16T17:05:01Z", "2026-10-16T17:05:00Z")!;
+    expect(decidePhoto(auto, 2, photoAttempt, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:02Z"}, "2026-10-16T17:05:00Z")).toMatchObject({accepted: false, reason: "already_decided", value: {decision: "approved"}});
+    const reject = decidePhoto(undefined, 1, photoAttempt, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:04:00Z"}, "2026-10-16T17:05:00Z").value;
+    expect(autoApprovePhoto(reject, 2, photoAttempt, "2026-10-16T17:05:01Z", "2026-10-16T17:05:00Z")).toEqual(reject);
+    expect(decidePhoto(undefined, 1, photoAttempt, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:00Z"}, "2026-10-16T17:05:00Z")).toMatchObject({accepted: false, reason: "deadline_elapsed"});
     return ["first_write_wins"];
   },
   11: () => {
