@@ -112,6 +112,7 @@ export function cancellationRefundCause(input: {
   if (["draft", "matching", "offers_ready", "house_pick"].includes(input.requestStatus)) return "buyer_cancel_before_selection";
   if (!input.orderStatus) return "buyer_cancel_before_confirmation";
   if (input.orderStatus === "awaiting_merchant_confirmation") return "buyer_cancel_before_confirmation";
+  if (input.pickupOccurred === false) return "buyer_cancel_before_pickup";
   const postPickupDelivery: readonly DeliveryStatus[] = [
     "picked_up", "en_route_dropoff", "delivered", "left_safe",
   ];
