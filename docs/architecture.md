@@ -75,7 +75,7 @@ A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates
 
 ### Fulfillment
 
-Order fulfillment, money, provider projection, and recovery overlay are orthogonal but coordinated. Selecting an active quote atomically creates the order in `PENDING_AUTHORIZATION` and commits the reservation; successful authorization is required before `PENDING_MERCHANT_CONFIRM`. Decline, merchant decline, or confirmation expiry uses durable `RELEASE_PENDING` and can return the request to valid proposals. Merchant confirm and mandatory packed-photo approval require expected versions. `PICKUP_VERIFIED` retains merchant custody and starts `CAPTURE_PENDING`; provider capture success records immutable `captured_at` before `PICKED_UP`. `DELIVERED` requires that checkpoint. Post-capture `REFUND_PENDING/REFUNDED` never erases or terminates fulfillment; delivery/return/disposal records physical truth.
+Order fulfillment, money, provider projection, and recovery overlay are orthogonal but coordinated. Selecting an active quote atomically creates the order in `PENDING_AUTHORIZATION` and commits the reservation; successful authorization is required before `PENDING_MERCHANT_CONFIRM`. Authorization timeout/cancel, merchant decline, or confirmation expiry uses durable `RELEASE_PENDING`; authorization decline ends at `AUTHORIZATION_DECLINED` with no release. Merchant confirm and mandatory packed-photo approval require expected versions. `PICKUP_VERIFIED` retains merchant custody and starts `CAPTURE_PENDING`; provider capture success records immutable `captured_at` before `PICKED_UP`. `DELIVERED` requires that checkpoint. Post-capture `REFUND_PENDING/REFUNDED` never erases or terminates fulfillment; delivery/return/disposal records physical truth.
 
 ### Money
 
