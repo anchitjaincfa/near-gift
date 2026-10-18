@@ -36,7 +36,7 @@ const behavior: Record<number, () => void> = {
   6: () => expect(routeEmpty(true).code).toBe("house_pick"),
   7: () => expect(routeEmpty(false).code).toBe("no_match"),
   8: () => expect(transition("order", orderTransitions, "awaiting_approval", "awaiting_photo")).toBe("awaiting_photo"),
-  9: () => expect(decideRefund({cause: "photo_rejected_no_remedy", quote: quote(), paymentCaptured: false}).remedy).toBe("void"),
+  9: () => expect(decideRefund({cause: "photo_rejected_no_remedy", quote: quote(), paymentCaptured: false}).remedy).toBe("void_authorization"),
   10: () => expect(decidePhoto(undefined, 1, {decision: "rejected", source: "buyer", decidedAt: "2026-10-16T17:05:00Z"}, "2026-10-16T17:05:00Z").accepted).toBe(false),
   11: () => expect(decideMissedReadyBy("accept_late", "2026-10-16T18:00:00Z", "2026-10-16T19:00:00Z").route).toBe("accept_late"),
   12: () => expect(decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true}).amountCents).toBe(1200),
@@ -52,9 +52,9 @@ const behavior: Record<number, () => void> = {
   16: () => expect(routeDeliveryException({cause: "wrong_address"}).code).toBe("reattempt"),
   17: () => expect(routeDeliveryException({cause: "recipient_unavailable", safeDropAuthorized: true}).code).toBe("leave_safe"),
   18: () => expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant")),
-  19: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 2, fraudScore: 0, moderationFlag: false}).route).toBe("delayed_no_match"),
-  20: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 0, fraudScore: 0.9, moderationFlag: false}).route).toBe("review"),
-  21: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 0, fraudScore: 0, moderationFlag: true}).route).toBe("review"),
+  19: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 2, fraudScore: 0, moderationFlag: false, receivedAt: "2026-10-16T17:00:00Z"}).route).toBe("no_match"),
+  20: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 0, fraudScore: 0.9, moderationFlag: false, receivedAt: "2026-10-16T17:00:00Z"}).route).toBe("review"),
+  21: () => expect(assessRequestSafety({recipientBlocked: false, priorRefusals: 0, fraudScore: 0, moderationFlag: true, receivedAt: "2026-10-16T17:00:00Z"}).route).toBe("review"),
   22: () => {
     const prior: Refund = {id: "r" as any, idempotencyKey: "same", paymentId: capturedPayment.id, quoteId: quote().id, status: "succeeded", amountCents: 1200, createdAt: "2026-10-16T17:00:00Z"};
     const decision = decideRefund({cause: "courier_late", quote: quote(), paymentCaptured: true});
