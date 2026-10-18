@@ -39,6 +39,7 @@ function isCaptured(status: PaymentStatus): boolean {
 function fullSettlement(status: PaymentStatus): RefundRemedy {
   if (status === "authorized") return "void_authorization";
   if (isCaptured(status)) return "refund_capture";
+  if (status === "voided" || status === "refunded" || status === "failed") return "none";
   return "defer_until_settled";
 }
 export function decideRefund(input: RefundInput): RefundDecision {
@@ -106,14 +107,19 @@ export function cancellationRefundCause(input: {
   readonly requestStatus: GiftRequestStatus;
   readonly orderStatus?: OrderStatus;
   readonly deliveryStatus?: DeliveryStatus;
+  readonly pickupOccurred?: boolean;
 }): RefundCause {
-  if (!input.orderStatus) return "buyer_cancel_before_selection";
+  if (["draft", "matching", "offers_ready", "house_pick"].includes(input.requestStatus)) return "buyer_cancel_before_selection";
+  if (!input.orderStatus) return "buyer_cancel_before_confirmation";
   if (input.orderStatus === "awaiting_merchant_confirmation") return "buyer_cancel_before_confirmation";
   const postPickupDelivery: readonly DeliveryStatus[] = [
     "picked_up", "en_route_dropoff", "delivered", "left_safe",
   ];
-  if (input.orderStatus === "picked_up" || input.orderStatus === "delivered"
-      || (input.deliveryStatus && postPickupDelivery.includes(input.deliveryStatus))) {
+  if (input.pickupOccurred
+      || input.orderStatus === "picked_up" || input.orderStatus === "delivered"
+      || (input.deliveryStatus && postPickupDelivery.includes(input.deliveryStatus))
+      || (input.orderStatus === "recovery" && input.deliveryStatus === "delivery_exception")
+      || (input.orderStatus === "recovery" && input.deliveryStatus === "reattempt_scheduled")) {
     return "buyer_cancel_after_pickup";
   }
   return "buyer_cancel_before_pickup";
