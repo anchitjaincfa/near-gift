@@ -6,7 +6,7 @@ All records carry `id`, `workspace_id`, `created_at`, and where mutable, `update
 
 ## Entities
 
-- `Workspace`: environment/demo boundary, mode (`demo`, `staging`, `live`), provider configuration, retention policy.
+- `Workspace`: environment/demo boundary, mode constrained to (`demo`, `staging`), provider configuration, retention policy. `live` is not an enum/database value and is rejected at build and function-load time.
 - `User`, `Membership`, `RoleGrant`: identity and scoped permissions; elevation/reveal grants expire.
 - `SenderProfile`: sender-owned defaults and optional consented occasion type plus sender-entered calendar date. The date is not recipient DOB, may not be used to infer age/identity, and never creates a recipient dossier.
 - `Merchant`, `MerchantLocation`, `BusinessCalendar`, `CapacityWindow`, `MerchantPause`.
@@ -45,7 +45,7 @@ SELECTED -> PROPOSALS_READY | CLOSED
 NO_MATCH -> CONCIERGE_REVIEW -> ASKING | HOUSE_PICK_OFFERED | CLOSED
 ```
 
-`HOUSE_PICK_OFFERED` still requires a disclosed quote and sender acceptance. `SELECTED -> PROPOSALS_READY` occurs only when authorization declines/times out/cancels and another unexpired quote remains; otherwise the request closes. Reads never cause expiry.
+`HOUSE_PICK_OFFERED` still requires a disclosed quote and sender acceptance. `SELECTED -> PROPOSALS_READY` occurs when authorization declines/times out/cancels, the selected merchant declines, or merchant confirmation expires **and** another unexpired quote remains; otherwise the request closes. Returning to proposals never auto-selects a replacement. Reads never cause expiry.
 
 ### Merchant ask
 
@@ -65,9 +65,11 @@ COMMITTED -> FULFILLED | RELEASED
 
 A unique capacity allocation/locking strategy prevents two selections committing the same final unit. `HELD` is released immediately when its quote is withdrawn/replaced, its ask is revoked, the request is cancelled/closed, or policy makes it ineligible; timer expiry changes `HELD` to `EXPIRED` at the quote/reservation deadline. Selection atomically creates the order and changes exactly one `HELD` reservation to `COMMITTED`; a losing stock-race contender creates no order and no authorization. Authorization decline/timeout/cancel, allowed pre-fulfillment cancellation, confirmation expiry, policy block, or merchant failure changes `COMMITTED` to `RELEASED` only through the successful order-resolution transaction. Completed merchant handoff changes it to `FULFILLED`. No terminal reservation state may transition again.
 
-### Order/fulfillment
+### Order aggregate: orthogonal fulfillment, money, and recovery
 
-A sender selection is one atomic command: validate active quote and consent snapshot, create exactly one order, and commit the held reservation. It does not contact the merchant until fake authorization succeeds.
+A sender selection is one atomic command: validate active quote, `METHOD_READY`, and consent snapshot; create exactly one order; and commit exactly one held reservation. It does not contact the merchant until fake authorization succeeds. The order stores three coordinated but orthogonal fields: `fulfillment_state`, `money_state`, and `recovery_state`. A refund is never a fulfillment terminal state.
+
+#### Fulfillment state
 
 ```text
 PENDING_AUTHORIZATION
@@ -77,28 +79,47 @@ PENDING_AUTHORIZATION
   -> AWAITING_PACKED_APPROVAL
   -> APPROVED_FOR_PICKUP
   -> COURIER_ASSIGNED
+  -> PICKUP_VERIFIED
   -> PICKED_UP
+  -> AT_DROPOFF
   -> DELIVERED
   -> COMPLETED
+
+AWAITING_PACKED_APPROVAL -> REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED
+APPROVED_FOR_PICKUP/COURIER_ASSIGNED -> AWAITING_PACKED_APPROVAL  (approval revoked; halt courier; repack/reapprove)
+COURIER_ASSIGNED -> PICKUP_LATE
+PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION
+PICKED_UP/AT_DROPOFF/DELIVERY_EXCEPTION -> RETURNING -> RETURNED | DISPOSED
+Any pre-PICKED_UP state -> CANCELLED  (only under the matrix and coordinated money release)
+DELIVERED/COMPLETED -> COMPLAINT_OPEN  (never “cancelled”; fulfillment fact remains)
 ```
 
-Exception and cancellation paths:
+`PICKUP_VERIFIED` means courier identity, item, packed approval, and handoff conditions are checked, but custody remains with the merchant. It atomically moves order money to `CAPTURE_PENDING` and emits the capture outbox command. Only a normalized capture success may record the immutable `captured_at` checkpoint; only then may merchant-to-courier custody move to `PICKED_UP`. Capture failure leaves custody with the merchant and sets order recovery to `RECOVERY_PENDING`. `DELIVERED` requires the historical `captured_at`/`CAPTURED` checkpoint; a later `REFUND_PENDING` or `REFUNDED` money state does not erase it.
+
+#### Order money state
 
 ```text
-PENDING_AUTHORIZATION -> AUTHORIZATION_DECLINED | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-PENDING_MERCHANT_CONFIRM -> CONFIRMATION_EXPIRED | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-CONFIRMED/PACKING/AWAITING_PACKED_APPROVAL -> REMEDY_REQUESTED | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-APPROVED_FOR_PICKUP -> AWAITING_PACKED_APPROVAL | PICKUP_LATE | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-COURIER_ASSIGNED -> AWAITING_PACKED_APPROVAL | PICKUP_LATE | CANCELLED_PRE_CAPTURE | RECOVERY_PENDING
-PICKUP_LATE -> RECOVERY_PENDING
-PICKED_UP/DELIVERED -> DELIVERY_EXCEPTION | RECOVERY_PENDING
-DELIVERY_EXCEPTION -> RECOVERY_PENDING
-COMPLETED -> RECOVERY_PENDING | CLOSED
-RECOVERY_PENDING -> CANCELLED_PRE_CAPTURE | REFUNDED_POST_CAPTURE | AWAITING_PACKED_APPROVAL | APPROVED_FOR_PICKUP | DELIVERED | CLOSED
+NO_AUTHORIZATION -> AUTHORIZATION_PENDING -> AUTHORIZED
+AUTHORIZATION_PENDING -> AUTH_CANCEL_PENDING -> AUTH_CANCELLED
+AUTH_CANCEL_PENDING + late authorization success -> RELEASE_PENDING
+AUTHORIZED -> RELEASE_PENDING -> RELEASED
+AUTHORIZED -> CAPTURE_PENDING -> CAPTURED
+CAPTURED -> REFUND_PENDING -> PARTIALLY_REFUNDED | REFUNDED
 ```
 
-`CANCELLED_PRE_CAPTURE` releases any authorization and committed reservation and creates no refund transaction. `REFUNDED_POST_CAPTURE` requires a captured payment and reason-coded refund. Revoking pickup approval cancels/halts any courier assignment and returns the order to `AWAITING_PACKED_APPROVAL` for repack/reapprove. Every ambiguous, impossible, `PICKUP_LATE`, or `DELIVERY_EXCEPTION` path first reaches `RECOVERY_PENDING`; it cannot jump directly to delivery, cancellation, release, or refund. While pending, money and payout commands freeze, but safety stop/return, sender communication, and non-monetary service recovery remain allowed. A reasoned reconciliation resolution then chooses an allowed exit. The recovery record retains its origin state and capture/custody facts: pre-capture/no-custody recovery may exit only to `CANCELLED_PRE_CAPTURE`, `AWAITING_PACKED_APPROVAL`, or `APPROVED_FOR_PICKUP`; captured/custody recovery may exit only to `REFUNDED_POST_CAPTURE`, `DELIVERED`, or `CLOSED`.
+`RELEASE_PENDING` and `REFUND_PENDING` are durable order states, not inferred from provider UI. A pre-pickup cancellation may set fulfillment `CANCELLED` while money is `RELEASE_PENDING`; sender-visible cancellation is not financially complete until `RELEASED`. A post-capture remedy sets money to `REFUND_PENDING` while fulfillment independently continues through safe delivery, return, or disposal. `PARTIALLY_REFUNDED`/`REFUNDED` are money outcomes only.
+
+#### Order recovery overlay
+
+```text
+NONE -> RECOVERY_PENDING -> RESOLVED
+```
+
+Every impossible/ambiguous combination, `PICKUP_LATE`, `DELIVERY_EXCEPTION`, and provider cancel/void/release/capture/refund failure sets the **order’s** `recovery_state` to `RECOVERY_PENDING`; provider projection never substitutes for this order transition. While pending, normal fulfillment and all new money/payout commands freeze, but safety stop/return/recall, sender communication, and non-monetary service recovery remain allowed. A reasoned reconciliation resolution preserves the original fulfillment facts and resumes only a valid transition. Pre-capture/no-custody cases may complete release/cancel or return to approval; post-capture/custody cases may complete refund while fulfillment independently reaches delivered/returned/disposed. No `PICKUP_LATE` or `DELIVERY_EXCEPTION` may jump directly to release, refund, delivery, or closure.
+
+#### Cancellation and complaint rule
+
+Before `PICKED_UP`, an allowed cancellation sets fulfillment `CANCELLED`, money `RELEASE_PENDING`, and the committed reservation `RELEASED`; release failure sets order recovery pending. At or after `PICKED_UP`, cancellation is unavailable: the sender opens a complaint/recovery case. The money dimension may reach `REFUND_PENDING`/`REFUNDED`, while the fulfillment dimension must still record the real physical outcome (`DELIVERED`, `RETURNED`, or `DISPOSED`). Delivered/completed orders retain those facts after refund.
 
 A state may not skip custody or money checkpoints for convenience. Operator overrides use dedicated transitions, permission, policy version, and reason.
 
@@ -122,25 +143,19 @@ PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION | DAMAGED | RECIPIENT_REFUSED
 
 Delivery evidence is a separate protected object. “Leave safe” requires sender authorization, location policy, and courier evidence; it is not available for unsafe contexts.
 
-### Payment projection
+### Provider payment projection
 
 ```text
 METHOD_SETUP_PENDING -> METHOD_READY | METHOD_SETUP_CANCELLED | METHOD_SETUP_TIMED_OUT | METHOD_SETUP_FAILED
-METHOD_READY -> AUTHORIZATION_PENDING
-AUTHORIZATION_PENDING -> AUTHORIZED | DECLINED | AUTH_CANCEL_PENDING | AUTH_TIMED_OUT
-AUTH_CANCEL_PENDING -> AUTH_CANCELLED | LATE_AUTHORIZED | AUTH_CANCEL_FAILED
-AUTH_TIMED_OUT -> LATE_AUTHORIZED | CLOSED
-LATE_AUTHORIZED -> VOID_PENDING
-VOID_PENDING -> VOIDED | VOID_FAILED
-AUTHORIZED -> RELEASE_PENDING | CAPTURE_PENDING
-RELEASE_PENDING -> RELEASED | RELEASE_FAILED
-CAPTURE_PENDING -> CAPTURED | CAPTURE_FAILED
-CAPTURED -> REFUND_PENDING
-REFUND_PENDING -> PARTIALLY_REFUNDED | REFUNDED | REFUND_FAILED
-AUTH_CANCEL_FAILED/VOID_FAILED/RELEASE_FAILED/CAPTURE_FAILED/REFUND_FAILED -> RECOVERY_PENDING
+PROVIDER_AUTH_PENDING -> PROVIDER_AUTHORIZED | PROVIDER_DECLINED | PROVIDER_AUTH_CANCELLED | PROVIDER_AUTH_TIMED_OUT
+PROVIDER_AUTH_CANCELLED/PROVIDER_AUTH_TIMED_OUT -> PROVIDER_LATE_AUTHORIZED
+PROVIDER_LATE_AUTHORIZED -> PROVIDER_VOID_PENDING -> PROVIDER_VOIDED | PROVIDER_VOID_FAILED
+PROVIDER_AUTHORIZED -> PROVIDER_RELEASE_PENDING -> PROVIDER_RELEASED | PROVIDER_RELEASE_FAILED
+PROVIDER_AUTHORIZED -> PROVIDER_CAPTURE_PENDING -> PROVIDER_CAPTURED | PROVIDER_CAPTURE_FAILED
+PROVIDER_CAPTURED -> PROVIDER_REFUND_PENDING -> PROVIDER_PARTIALLY_REFUNDED | PROVIDER_REFUNDED | PROVIDER_REFUND_FAILED
 ```
 
-`METHOD_READY` is a hard selection guard: without it no order, committed reservation, or authorization command may be created. Pending authorization cancellation/timeout keeps the order in a non-merchant-contact state. A late authorization success after cancel/timeout must move through `LATE_AUTHORIZED -> VOID_PENDING`; it cannot revive the order. Release, capture, and refund failures enter recovery and never retry with a new idempotency key. Business outcome and provider projection are separate. Out-of-order events do not regress state. Capture is proposed at verified pickup; ADR-001 and processor rules may change this before pilot.
+`METHOD_READY` is a hard selection guard: without it no order, committed reservation, or authorization command may be created. This projection records provider facts only; it never enters the order-only state `RECOVERY_PENDING`. A normalized cancel/void/release/capture/refund failure event invokes an application command that CAS-transitions the order recovery overlay to `RECOVERY_PENDING` while preserving the failed provider projection and the order’s durable pending money state. A late authorization success after cancel/timeout must be voided; it cannot revive the order. Retries reuse the original idempotency key. Out-of-order events do not regress projection or order state.
 
 ### Recovery case
 
@@ -157,9 +172,9 @@ All remedies cite the refund-matrix row/policy version. Recipient block/refusal 
 2. Selection atomically creates one `PENDING_AUTHORIZATION` order and changes its active reservation from `HELD` to `COMMITTED`; merchant confirmation is unreachable until authorization succeeds.
 3. An order has at most one current merchant confirmation, packed version, approval, and courier custody state.
 4. A material packed change invalidates previous approval.
-5. Pickup cannot occur before allowed approval; capture cannot be requested before verified pickup under the reviewed design.
+5. `PICKUP_VERIFIED` requires valid approval and merchant custody; it requests capture. `PICKED_UP` requires normalized capture success and immutable `captured_at`. `DELIVERED` requires that historical capture checkpoint even if money later becomes refund-pending/refunded.
 6. Every ledger transaction balances to zero in its currency; posted entries are never edited.
-7. Completed/refunded commercial outcomes reconcile to payment projection and ledger, or have an open reconciliation case.
+7. Fulfillment and money remain orthogonal: delivery/completion facts survive a refund; release/refund pending states reconcile to provider projection and ledger or the order recovery overlay is pending.
 8. Duplicate commands return the same result or a conflict; they never duplicate reservation, capture, refund, or notification.
 9. Cross-workspace references are rejected at the database/repository boundary.
 10. Recipient block/refusal never produces a recipient-risk score or merchant-visible explanation beyond neutral non-delivery instructions. The block is recipient-owned: it is excluded from sender export, correction, and deletion and may be removed only by a verified recipient request or overriding legal obligation.
@@ -174,8 +189,8 @@ Examples are policy documentation, not accounting advice:
 
 - Authorization: record provider hold metadata; no cash ledger entry if no settlement occurred. A pre-capture failure/cancellation is an authorization release, not a refund.
 - Capture: debit processor clearing; credit merchant payable, courier payable, platform revenues, and tax payable according to the immutable order pricing snapshot.
-- First-three waiver: calculate 12% commission, credit that amount back to merchant payable, and debit platform promotion/commission-waiver expense. Merchant payable therefore equals the no-commission amount while gross commission and platform-funded waiver remain visible. Waiver-slot allocation and merchant completion sequence are locked/CAS-updated in the same transaction as completion and ledger posting, with a unique `(merchant_id, eligible_completion_sequence)` constraint and ledger idempotency reference; concurrent completions cannot both consume one slot or create a fourth waiver.
-- Refund: only after capture, reverse affected economic accounts into refunds payable/processor clearing with immutable links to original entries.
+- First-three waiver: calculate 12% commission, credit that amount back to merchant payable, and debit platform promotion/commission-waiver expense. Merchant payable therefore equals the no-commission amount while gross commission and platform-funded waiver remain visible. Waiver-slot allocation and merchant completion sequence are locked/CAS-updated in the same transaction as completion and ledger posting, with a unique `(merchant_id, eligible_completion_sequence)` constraint and ledger idempotency reference; concurrent completions cannot both consume one slot or create a fourth waiver. Once allocated on completion, a slot is permanently consumed even if the order is later refunded.
+- Refund: only after capture, post linked reversal entries for the original cash/clearing, merchant payable, platform revenue, courier/tax as applicable. For a waived order, also reverse the waiver credit and platform promotion expense without deleting or reopening the immutable `WaiverAllocation`; the slot remains consumed. Posted entries are never edited.
 
 Finance/tax counsel must approve account treatment before live use.
 
