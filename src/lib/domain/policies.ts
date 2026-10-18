@@ -1,3 +1,4 @@
+import {DomainError} from "./errors";
 import {assertVersion, parseIsoInstant} from "./money";
 import {noMatchNotBefore} from "./privacy";
 import type {
@@ -43,7 +44,7 @@ export function decidePhoto(
 ): PhotoDecisionResult {
   assertVersion(currentVersion, "currentVersion");
   if (!validAttempt(attempt) || !["approved", "rejected"].includes(incoming.decision)) {
-    throw new RangeError("invalid photo attempt or decision");
+    throw new DomainError("entity_invariant_failed", "invalid photo attempt or decision");
   }
   if (current) {
     return sameAttempt(current, attempt)
@@ -72,11 +73,11 @@ export function autoApprovePhoto(
   attempt: FulfillmentAttempt, nowIso: string, deadlineIso: string,
 ): TimedDecision | undefined {
   if (current) {
-    if (!sameAttempt(current, attempt)) throw new RangeError("current photo decision does not match attempt");
+    if (!sameAttempt(current, attempt)) throw new DomainError("entity_invariant_failed", "current photo decision does not match attempt");
     return current;
   }
   assertVersion(currentVersion, "currentVersion");
-  if (!validAttempt(attempt)) throw new RangeError("invalid photo attempt");
+  if (!validAttempt(attempt)) throw new DomainError("entity_invariant_failed", "invalid photo attempt");
   const now = parseIsoInstant(nowIso, "nowIso");
   const deadline = parseIsoInstant(deadlineIso, "deadlineIso");
   return now >= deadline
@@ -96,7 +97,7 @@ export function decideMissedReadyBy(
   const proposed = parseIsoInstant(newReadyBy ?? "", "newReadyBy");
   const latest = latestAcceptableAt ? parseIsoInstant(latestAcceptableAt, "latestAcceptableAt") : undefined;
   if (proposed <= now || (latest !== undefined && proposed > latest)) {
-    throw new RangeError("newReadyBy must be future and no later than latestAcceptableAt");
+    throw new DomainError("entity_invariant_failed", "newReadyBy must be future and no later than latestAcceptableAt");
   }
   return {route: "accept_late", newReadyBy: newReadyBy!};
 }
