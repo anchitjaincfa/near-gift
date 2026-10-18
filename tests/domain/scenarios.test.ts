@@ -33,7 +33,7 @@ const photoAttempt: FulfillmentAttempt = {
   orderId: "order" as any, attempt: 1, kind: "initial", photoRef: "photo_initial",
 };
 const routeEmpty = (housePickAvailable: boolean) => routeRequest({
-  candidates: [], nowIso: "2026-10-16T17:00:00Z",
+  candidates: [], nowIso: "2026-10-16T17:00:00Z", receivedAt: "2026-10-16T17:00:00Z",
   latestAcceptableAt: "2026-10-16T23:00:00Z",
   budgetCents: 8000, housePickAvailable,
 });
@@ -255,7 +255,7 @@ const behavior: Record<number, () => readonly string[]> = {
       distanceMiles: 1, tagScore: 1, estimatedDeliveryAt: "2026-10-16T23:01:00Z",
     };
     expect(routeRequest({
-      candidates: [lateCandidate], nowIso: "2026-10-16T17:00:00Z",
+      candidates: [lateCandidate], nowIso: "2026-10-16T17:00:00Z", receivedAt: "2026-10-16T17:00:00Z",
       latestAcceptableAt: "2026-10-16T23:00:00Z",
       budgetCents: 8000, housePickAvailable: false,
     }).internalReasons).toContain("outside_delivery_window");
@@ -268,7 +268,7 @@ const behavior: Record<number, () => readonly string[]> = {
       distanceMiles: 1, tagScore: 1, estimatedDeliveryAt: "2026-10-16T22:00:00Z",
     };
     const run = (candidate: any) => routeRequest({
-      candidates: [candidate], nowIso: "2026-10-16T17:00:00Z",
+      candidates: [candidate], nowIso: "2026-10-16T17:00:00Z", receivedAt: "2026-10-16T17:00:00Z",
       latestAcceptableAt: "2026-10-16T23:00:00Z",
       budgetCents: 8000, housePickAvailable: false,
     });
