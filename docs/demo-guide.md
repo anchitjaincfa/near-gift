@@ -10,7 +10,7 @@ Common happy-path seed: sender submits a birthday/thank-you/get-well request wit
 
 ### 1. Happy path — merchant commission waiver
 
-Seed merchant has 0–2 prior completed orders. Run the common path. Assert exactly three comparable proposals at most, immutable quote/version, one committed reservation, order creation in `PENDING_AUTHORIZATION`, authorization before merchant confirmation, USD 9 curation and USD 12 delivery display, 12% commission calculated, the same amount credited to merchant payable and debited to platform waiver expense, waiver count increments only on completion, capture occurs once at pickup, balanced ledger, and completion timeline.
+Seed merchant with two prior completed eligible orders, then complete two orders concurrently. Run the common path for both. Assert exactly three comparable proposals at most, immutable quote/version, one committed reservation per winning order, order creation in `PENDING_AUTHORIZATION`, authorization before merchant confirmation, and **zero recipient name/address/contact/note/access-instruction PII visible to the merchant before confirmation**. Assert USD 9 curation and USD 12 delivery display; 12% commission is calculated; exactly one concurrent completion receives the third waiver via locked/CAS allocation and unique completion sequence; its commission is credited to merchant payable and debited to platform waiver expense; the fourth order does not receive a waiver. Assert capture once per order, balanced ledgers, and completion timelines.
 
 ### 2. Happy path — post-waiver economics
 
@@ -34,7 +34,7 @@ Make fewer than the desired proposals available and send to concierge. Operator 
 
 ### 7. No match
 
-Make zone/cutoff/budget/stock yield no eligible offers. Assert no unsafe relaxation, request close with no order, authorization, capture, or charge, clear next step, reason-coded outcome, merchant fan-out cap, and fill-rate metric.
+Make zone/cutoff/budget/stock yield no eligible offers. After the configured response/anti-enumeration delay, assert neutral “not available” copy, the standard edit-and-resubmit-later or close fallbacks, and identical resubmission timing. Assert no unsafe relaxation, no order/authorization/capture/charge, reason-coded internal outcome, merchant fan-out cap, and fill-rate metric.
 
 ### 8. Packed-photo material swap
 
@@ -62,7 +62,7 @@ Test photo-documented damage before and after pickup. Before pickup: repack/reap
 
 ### 14. Webhook disorder, authorization decline, and capture failure
 
-Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Also make selection authorization decline and make capture fail at verified pickup. Assert decline closes `PENDING_AUTHORIZATION`, releases the reservation, never contacts the merchant, and creates no refund. Assert capture failure with custody transferred enters `RECOVERY_PENDING`, creates no second money action, and uses the original idempotency key during reconciliation. Verify signature, inbox append/dedupe, no state regression, one economic effect, and balanced ledger.
+Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Exercise: method setup cancel/timeout/failure; `METHOD_READY` guard; pending authorization cancel and timeout; late authorization success followed by mandatory void/release; auth-cancel failure; authorization decline; release failure; capture failure at verified pickup; and refund failure after capture. Assert no order/reservation/auth without `METHOD_READY`; decline returns the request `SELECTED -> PROPOSALS_READY`, releases the reservation, never contacts the merchant, and creates no refund. Every late-success or release/capture/refund failure enters the defined recovery path, freezes new money/payout actions, permits safety stop/return and sender service recovery, and retains the original idempotency key. Verify signatures, inbox append/dedupe, no regression, no duplicate effect, and balanced ledger.
 
 ### 15. Cancellation at every stage
 
@@ -70,15 +70,15 @@ Cancel in draft, asking, proposal, `PENDING_AUTHORIZATION`, pending confirm, pac
 
 ### 16. Wrong address
 
-Test address caught before quote, corrected after confirm, and discovered after pickup; test sender typo vs platform validation fault. Assert explicit re-quote/revised-promise consent, masked handling, pre-pickup release/no charge if not accepted, and post-pickup `RECOVERY_PENDING` with no new money movement until custody is known. Then assert a full refund if delivery fails; platform error always receives this sender-protective result.
+Test address caught before quote, corrected after confirm, and discovered after pickup; test sender typo, address-provider/platform validation fault, and a platform outage/query-side-effect that causes a missed promise. Assert explicit re-quote/revised-promise consent, masked handling, pre-pickup release/no charge if not accepted, and post-pickup `RECOVERY_PENDING` with money/payout frozen while safety return and service recovery continue. Then assert a full refund if delivery fails; platform/address-provider fault always receives this sender-protective result. This is the explicit acceptance subcase for both platform rows in the refund matrix.
 
 ### 17. Leave-safe delivery
 
-Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, and unsafe/hospital context. Assert delivery succeeds unattended only for the first with proof. Before pickup, an infeasible attended handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave produces a full refund and courier recovery case.
+Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, unsafe context, and a hospital that rejects access before and after pickup. Assert delivery succeeds unattended only for the first with proof. Before pickup, infeasible attended/hospital handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave or rejected hospital access enters recovery, allows safe return, and produces a full refund after reconciliation. This is the explicit acceptance subcase for the hospital row in the refund matrix.
 
 ### 18. Recipient block privacy
 
-Seed a recipient-owned protected block both before selection and after authorization. Assert the same anti-enumeration delay and neutral unavailable/non-delivery copy as refusal at every stage; pre-selection has no money movement, pre-capture releases authorization/reservation with no charge, and post-capture gives a full refund. Merchant/courier see only stop instructions, analytics excludes block reason, and only a purpose-bound privacy role can access it. Assert the block is absent from sender export/correction/deletion and can be removed only by a verified recipient request or overriding legal obligation.
+Seed a recipient-owned protected block before selection, after authorization, and after pickup. Assert the sender experience is indistinguishable from scenario 7: the exact configured delay, neutral “not available” copy, edit-and-resubmit-later/close fallbacks, and resubmission timing. A blocked resubmission internally stops again but produces the same delayed scenario-7 response with no block signal. Pre-selection has no money movement, pre-capture releases authorization/reservation with no charge, and post-capture enters recovery then gives a full refund. Merchant/courier see only safety stop instructions, analytics excludes block reason, and only a purpose-bound privacy role can access it. Assert the block is absent from sender export/correction/deletion and removable only by verified recipient request or overriding legal obligation.
 
 ### 19. Recipient refusal and abusive-sender suspension
 
