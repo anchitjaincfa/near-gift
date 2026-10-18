@@ -12,7 +12,7 @@ NearGift is a reviewed demo of a same-day local gift curation marketplace for re
 - Merchant commission: 12%; first three completed merchant orders waived.
 - Supply model: versioned ready templates, daily stock checks, business calendars, reservations, immutable quotes.
 - Trust checkpoint: sender review of the exact packed gift photo.
-- Proposed money sequence: payment-method setup/readiness → sender selection creates `PENDING_AUTHORIZATION` → authorize → merchant confirmation/packing → capture at verified courier pickup. The demo uses a fake ledger; pre-capture exits release authorization and are not refunds.
+- Proposed money sequence: payment-method readiness → selection creates `PENDING_AUTHORIZATION` → authorize → merchant confirmation/packing → courier `PICKUP_VERIFIED` while merchant retains custody → `CAPTURE_PENDING` → capture success → `PICKED_UP`. Pre-capture exits use durable release/no charge; post-capture refunds are money outcomes while delivery/return continues.
 - Recipient block or refusal: the same delay and neutral sender message; pre-capture authorization release/no charge or post-capture full refund. A block is recipient-owned and excluded from sender export/correction/deletion.
 
 ## Documentation
