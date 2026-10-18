@@ -205,7 +205,7 @@ function RequestWizard({
   const update = (key: keyof Draft, value: string) => setDraft({ ...draft, [key]: value });
 
   return (
-    <main id="main-content" className="wizard">
+    <main id="main-content" className="wizard" tabIndex={-1}>
       <aside>
         <p className="eyebrow">Gift request</p>
         <h2>A few details. No perfect answers.</h2>
@@ -294,6 +294,8 @@ function Matches({
   choose: (gift: Gift) => void;
 }) {
   const [extended, setExtended] = useState(false);
+  const budgetValues = draft.budget.match(/\d+/g) || [];
+  const budgetMaxCents = Number(budgetValues[budgetValues.length - 1] || 0) * 100;
 
   if (mode === "no-match") {
     return (
@@ -326,31 +328,44 @@ function Matches({
         </aside>
       </div>
       <div className="gifts">
-        {gifts.map((gift, index) => (
-          <article key={gift.id}>
-            <div className={"gift-art " + gift.color}>
-              <small>0{index + 1}</small>
-              <i>{gift.icon}</i>
-              <Pill tone="light">{gift.match}% match</Pill>
-            </div>
-            <section>
-              <p className="eyebrow">{gift.maker}</p>
-              <h2>{gift.title}</h2>
-              <p>{gift.description}</p>
-              <Pill>0.8 mi · ready today</Pill>
-              <div className="offer-actions">
-                <Fees itemCents={gift.priceCents} />
-                <button className="primary" onClick={() => choose(gift)}>Choose this gift ↗</button>
+        {gifts.map((gift, index) => {
+          const overBudget = budgetMaxCents > 0 && gift.priceCents > budgetMaxCents;
+          const overageCents = Math.max(0, gift.priceCents - budgetMaxCents);
+          return (
+            <article key={gift.id} className={overBudget ? "over-budget" : ""}>
+              <div className={"gift-art " + gift.color}>
+                <small>0{index + 1}</small>
+                <i>{gift.icon}</i>
+                <Pill tone="light">{gift.match}% match</Pill>
               </div>
-            </section>
-          </article>
-        ))}
+              <section>
+                <p className="eyebrow">{gift.maker}</p>
+                <h2>{gift.title}</h2>
+                <p>{gift.description}</p>
+                <Pill tone={overBudget ? "warn" : ""}>
+                  {overBudget ? "Over budget by " + formatMoney(overageCents) : "0.8 mi · ready today"}
+                </Pill>
+                <div className="offer-actions">
+                  <Fees itemCents={gift.priceCents} />
+                  <button
+                    className="primary"
+                    disabled={overBudget}
+                    title={overBudget ? "Choose a higher budget to select this gift" : undefined}
+                    onClick={() => choose(gift)}
+                  >
+                    {overBudget ? "Outside your budget" : "Choose this gift ↗"}
+                  </button>
+                </div>
+              </section>
+            </article>
+          );
+        })}
       </div>
     </main>
   );
 }
 
-function Tracker({ mode, gift }: { mode: Scenario; gift: Gift }) {
+function Tracker({ mode, gift, draft }: { mode: Scenario; gift: Gift; draft: Draft }) {
   const blocked = mode === "block";
   const [stage, setStage] = useState(mode === "courier-delay" ? 2 : 1);
   const steps = ["Confirmed", "Preparing", "Out for delivery", "Delivered"];
@@ -374,7 +389,7 @@ function Tracker({ mode, gift }: { mode: Scenario; gift: Gift }) {
       <div className="tracking">
         <section aria-label="Public order timeline">
           <h2>{gift.title}</h2>
-          <p>{gift.maker} → Maya</p>
+          <p>{gift.maker} → {draft.recipient.split(",")[0]}</p>
           {blocked ? (
             <div className="blocked-panel">Timeline unavailable while this order is paused.</div>
           ) : (
@@ -399,7 +414,10 @@ function Tracker({ mode, gift }: { mode: Scenario; gift: Gift }) {
         <aside>
           <h2>Transparent total</h2>
           <Fees itemCents={gift.priceCents} />
-          <blockquote>Maya — here&apos;s to slow mornings. Love, Alex</blockquote>
+          <blockquote>
+            <small>Card tone: {draft.tone}</small><br />
+            {draft.recipient.split(",")[0]} — here&apos;s to slow mornings. Love, Alex
+          </blockquote>
         </aside>
       </div>
     </main>
@@ -444,8 +462,14 @@ function Merchant({ mode }: { mode: Scenario }) {
         </section>
         <section>
           <h2>Fulfillment queue</h2>
-          <button className="queue" onClick={() => setSent(true)}>3:20　Indigo morning ritual <b>Open →</b></button>
-          <button className="queue" disabled title="Completed demo order">4:45　Speckled bowl <b>Completed</b></button>
+          <div className="queue">
+            <span>3:20　Indigo morning ritual</span>
+            <b>{retaken ? "Proposal controls above" : "Retake required"}</b>
+          </div>
+          <div className="queue muted-row">
+            <span>4:45　Speckled bowl</span>
+            <b>Completed</b>
+          </div>
         </section>
       </div>
     </main>
@@ -481,11 +505,20 @@ function Ops({ mode }: { mode: Scenario }) {
           <section>
             <p className="eyebrow">Live dispatch</p>
             <h2>Every gift, one next step.</h2>
-            {["NG-2406　Juniper → Maya　Preparing", "NG-2405　Common Table → Leo　Courier needed", "NG-2404　Field Note → Sara　In transit"].map((row) => (
-              <button key={row} onClick={() => setAssigned(row.includes("2405") ? true : assigned)}>
-                {row}<b>Open →</b>
-              </button>
-            ))}
+            {["NG-2406　Juniper → Maya　Preparing", "NG-2405　Common Table → Leo　Courier needed", "NG-2404　Field Note → Sara　In transit"].map((row) => {
+              const canAssign = row.includes("2405");
+              return (
+                <button
+                  key={row}
+                  disabled={!canAssign || assigned}
+                  title={!canAssign ? "Order detail is outside this focused demo" : assigned ? "Courier already assigned" : undefined}
+                  onClick={() => canAssign && setAssigned(true)}
+                >
+                  {row}
+                  <b>{canAssign ? assigned ? "Assigned ✓" : "Assign rider →" : "Details unavailable"}</b>
+                </button>
+              );
+            })}
           </section>
           <aside>
             <p className="eyebrow">Attention queue</p>
@@ -510,11 +543,17 @@ export default function App() {
   const [selectedGift, setSelectedGift] = useState<Gift>(gifts[0]);
   const [announcement, setAnnouncement] = useState("NearGift demo loaded");
 
+  useEffect(() => {
+    const main = document.getElementById("main-content");
+    main?.focus({ preventScroll: true });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [view, scenario]);
+
   const go = (next: View) => {
     setView(next);
     setPersona(next === "merchant" ? "merchant" : next === "ops" ? "ops" : "shopper");
     setAnnouncement((navigation.find(([id]) => id === next)?.[1] || next) + " view opened");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const changePersona = (next: Persona) => {
@@ -529,7 +568,6 @@ export default function App() {
       setPersona(selected.persona);
       setView(selected.view);
       setAnnouncement(selected.label + " scenario loaded");
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
@@ -578,7 +616,14 @@ export default function App() {
       {view === "home" && <Home go={go} />}
       {view === "request" && <RequestWizard draft={draft} setDraft={setDraft} done={() => go("matches")} />}
       {view === "matches" && <Matches mode={scenario} draft={draft} choose={choose} />}
-      {view === "tracker" && <Tracker key={"tracker-" + scenario + "-" + selectedGift.id} mode={scenario} gift={selectedGift} />}
+      {view === "tracker" && (
+        <Tracker
+          key={"tracker-" + scenario + "-" + selectedGift.id}
+          mode={scenario}
+          gift={selectedGift}
+          draft={draft}
+        />
+      )}
       {view === "merchant" && <Merchant key={"merchant-" + scenario} mode={scenario} />}
       {view === "ops" && <Ops key={"ops-" + scenario} mode={scenario} />}
       <footer className="site-footer">
