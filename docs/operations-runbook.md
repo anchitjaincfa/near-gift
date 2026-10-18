@@ -90,7 +90,7 @@ Verify signature, provider/account/event ID and payload hash. Inbox dedupe shoul
 
 ### Payment/capture/refund ambiguity
 
-Pause further money movement, protect custody/customer recovery, and open reconciliation. Compare domain state, outbox attempts, inbound events, provider object and ledger. Retry only with the same idempotency key when contractually safe. A compensating ledger transaction references the original; no direct balance edits.
+Enter `RECOVERY_PENDING`, freeze every new capture/void/release/refund/payout command, and open reconciliation. The freeze does not block safety-only stop/return/recall, sender communication, or non-monetary service recovery. Compare domain state, outbox attempts, inbound events, provider object and ledger. Retry only with the same idempotency key when contractually safe. Only the reasoned reconciliation-resolution command may perform the single correct release or refund; a compensating ledger transaction references the original and posted entries are never edited.
 
 ## Incident severity
 
