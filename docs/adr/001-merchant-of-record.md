@@ -60,19 +60,20 @@ No option is preferred until evidence is gathered.
 - Pilot jurisdictions and precise goods/services list.
 - User journey, funds-flow diagram, authorization/capture/refund timing, payout schedule, and failure/recovery paths.
 - Proposed merchant/courier agreements and sender terms/disclosures.
-- Payment provider written confirmation and sandbox proof.
+- Payment-provider written confirmation and sandbox proof; before the ADR decision, sandbox work is feasibility-only and creates no basis to enable live money, messaging, or courier dispatch.
 - Tax nexus/facilitator memo and accounting treatment memo.
 - Refund matrix, privacy/threat model, fraud/chargeback policy, insurance certificates, and incident process.
 - Unit economics including processor fees, taxes, refunds, courier overage, support burden, waiver expense, and loss reserves.
 
 ## Engineering constraints until resolved
 
-- No live payment credentials or real charge endpoints in demo/preview.
+- No live payment credentials or real charge endpoints in demo/preview. Before this ADR is resolved, staging may use only a payment-provider sandbox to prove setup, authorize-at-selection, release, pickup-capture, refund, event and reconciliation feasibility.
 - No copy claiming NearGift, a merchant, or a provider is the legal seller unless approved.
 - No production migrations or analytics that collapse separate economic roles.
 - No assumption that “capture at pickup” is valid; keep timing policy-controlled and provider-tested.
 - No merchant payout promise in UI beyond clearly labeled simulation.
-- Production feature flags remain off and deployment checks fail closed.
+- No real SMS/email to recipients and no real courier request/dispatch before this ADR and the corresponding messaging/courier gates are resolved; those adapters remain fake even when payment-sandbox feasibility is tested.
+- Live feature flags and a live deployment project do not exist; the stable Vercel Production target runs `APP_MODE=demo` and fails closed.
 
 ## Decision gate and owners
 
