@@ -106,6 +106,12 @@ describe("capture and refund guards", () => {
     expect(decideRefund({cause: "buyer_cancel_before_pickup", quote: quote(), paymentCaptured: false}))
       .toMatchObject({amountCents: 7100, remedy: "void_authorization", responsibleParty: "buyer"});
   });
+  it("applies an authorization void without treating it as a captured refund", () => {
+    const decision = decideRefund({cause: "no_match", quote: quote(), paymentCaptured: false});
+    const authorized = payment({status: "authorized", capturedCents: 0, refundedCents: 0});
+    expect(decideRefundApplication({payment: authorized, decision, idempotencyKey: "void-1", existingRefunds: []}))
+      .toEqual({kind: "void", amountCents: 7100, expectedPaymentVersion: 3});
+  });
   it("makes courier damage an explicit redelivery-or-refund choice", () => {
     expect(decideRefund({cause: "courier_damaged", quote: quote(), paymentCaptured: true, damageResolution: "redelivery"}))
       .toMatchObject({amountCents: 0, remedy: "redelivery"});
@@ -150,11 +156,14 @@ describe("matching, cutoff, privacy, and safety", () => {
       .toEqual({route: "no_match", notBefore: "2026-10-16T17:00:20.000Z"});
     expect(toPublicFailure("recipient_blocked")).toEqual(toPublicFailure("no_eligible_merchant"));
     expect(toPublicFailure("recipient_refused")).toEqual(toPublicFailure("no_eligible_merchant"));
+    const ordinary = routeRequest({candidates: [], nowIso: DEMO_NOW, latestAcceptableAt: DEMO_GIFT_REQUEST.latestAcceptableAt, budgetCents: 8000, housePickAvailable: false});
+    expect(toPublicFailure("recipient_blocked").code).toBe(toPublicRoutingDecision(ordinary).code);
+    expect(ordinary.notBefore).toBe("2026-10-16T17:00:20.000Z");
   });
   it("drops unknown events and suspicious values from analytics", () => {
     expect(sanitizeAnalytics("unknown", {})).toBeUndefined();
     expect(sanitizeAnalytics("request_started", {
-      occasion: "birthday", budget_bucket: "50-75", locality_bucket: "person@example.com",
+      occasion: "birthday", budget_bucket: "50-75", locality_bucket: "100 Demo Way",
     })?.properties).toEqual({occasion: "birthday", budget_bucket: "50-75"});
   });
   it("keeps late courier orders alive while refunding delivery", () => {
