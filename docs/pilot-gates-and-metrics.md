@@ -58,7 +58,7 @@ Primary gates:
 | Eligible request fill rate | Requests receiving at least one selectable on-time quote / policy-approved eligible requests | ≥ 80% before expansion; report 3-choice rate separately |
 | Three-choice rate | Requests receiving three selectable quotes within response SLA / eligible requests | Measure; do not hide with house picks |
 | On-time delivery | Confirmed orders delivered by the originally accepted latest time / all merchant-confirmed orders (including cancellations, failures and recoveries) | ≥ 95% pilot target |
-| Merchant confirm rate/time | Confirmed selections / selections; p50/p90 minutes | ≥ 95%; threshold set after dry runs |
+| Merchant confirm rate/time | Merchant confirmations / confirm asks actually delivered after the order reached normalized `AUTHORIZED`; p50/p90 from delivered-ask timestamp. Exclude undelivered outbox attempts and orders that never authorized; report those failures separately | ≥ 95%; threshold set after dry runs |
 | Merchant ready-by adherence | Merchant ready by accepted promise / confirmed orders where merchant-controlled preparation remained actionable; exclude sender cancellation, recipient block/refusal, platform/payment outage, courier-only failure, and post-confirmation fraud/safety hold, but report every exclusion separately | ≥ 95% |
 | Packed-photo first-pass approval | Explicit/eligible auto-approved first packed version / packed orders | Diagnostic, not a pressure target |
 | Concierge burden | Orders with human intervention; minutes per completed order | Track by reason; sustained target ≤ 15% orders and declining |
