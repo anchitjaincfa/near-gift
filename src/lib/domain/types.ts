@@ -112,6 +112,7 @@ export interface Delivery {
 export type RefundStatus = "requested" | "approved" | "rejected" | "processing" | "succeeded" | "failed";
 export interface Refund {
   readonly id: RefundId;
+  readonly version: number;
   readonly idempotencyKey: string;
   readonly paymentId: PaymentId;
   readonly quoteId: QuoteId;
