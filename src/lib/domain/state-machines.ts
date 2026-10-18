@@ -1,3 +1,4 @@
+import {assertVersion, parseIsoInstant} from "./money";
 import type {
   Actor, DeliveryStatus, GiftRequestStatus, MerchantAskStatus, OfferStatus,
   OrderStatus, PaymentStatus, RecoveryStatus, RefundStatus,
@@ -95,6 +96,9 @@ export type EventDecision =
 export function decideEvent(
   currentVersion: number, processedEventIds: ReadonlySet<string>, event: EventEnvelope,
 ): EventDecision {
+  if (!Number.isSafeInteger(currentVersion) || currentVersion < 0) throw new RangeError("currentVersion");
+  assertVersion(event.entityVersion, "event.entityVersion");
+  parseIsoInstant(event.occurredAt, "event.occurredAt");
   if (processedEventIds.has(event.eventId)) return {kind: "duplicate", currentVersion};
   if (event.entityVersion <= currentVersion) return {kind: "stale", currentVersion};
   if (event.entityVersion > currentVersion + 1) return {kind: "gap", currentVersion};
