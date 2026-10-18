@@ -88,7 +88,7 @@ export function projectPublicOutcome(input:
   | {readonly kind: "route"; readonly code: "merchant_offers" | "house_pick" | "accept_late" | "cancel_and_refund" | "reattempt" | "leave_safe" | "redelivery"; readonly message: string}
 ): PublicOutcome {
   if (input.kind === "no_match"
-      || (input.kind === "failure" && NO_MATCH_FAILURES.includes(input.code))) {
+      || (input.kind === "failure" && NO_MATCH_FAILURES.includes(input.code as typeof NO_MATCH_FAILURES[number]))) {
     const receivedAt = parseIsoInstant(input.receivedAt, "receivedAt");
     return Object.freeze({
       code: "no_match",
@@ -114,7 +114,8 @@ export function projectPublicOutcome(input:
     courier_damage: {code: "delivery_issue", message: "There was a delivery problem. Replacement or refund options are available.", card: {kind: "status", actions: ["view_recovery"]}},
     unknown: {code: "try_again", message: "Something went wrong. Please try again.", card: {kind: "status", actions: []}},
   };
-  const outcome = mapped[input.code];
+  const key = input.code as Exclude<InternalFailureCode, typeof NO_MATCH_FAILURES[number]>;
+  const outcome = mapped[key];
   return Object.freeze({...outcome, card: Object.freeze({...outcome.card, actions: Object.freeze(outcome.card.actions)})});
 }
 export function toPublicFailure(code: InternalFailureCode, receivedAt = "1970-01-01T00:00:00Z"): PublicOutcome {
