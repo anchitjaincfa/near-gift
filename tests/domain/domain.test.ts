@@ -145,16 +145,17 @@ describe("attempt-bound photo, recovery, dispatch, and pickup", () => {
       requestStatus: "completed",
     })).toBe(false);
   });
-  it("rejects stale current decisions and every mismatched photo binding", () => {
+  it("rejects stale current decisions and isolates every photo binding field", () => {
     const initial = attempt();
-    const current = approvedPhoto(initial);
+    const stale = approvedPhoto(initial);
     const replacement = attempt("replacement", 2);
-    expect(decidePhoto(current, 2, replacement, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:02:00Z"}, "2026-10-16T17:05:00Z")).toMatchObject({accepted: false, reason: "attempt_mismatch"});
-    const base = {attempt: initial, orderStatus: "approved" as const, photoDecision: current, paymentStatus: "authorized" as const, requestStatus: "selected" as const};
-    expect(dispatchAllowed({...base, attempt: {...initial, orderId: "other" as any}})).toBe(false);
-    expect(dispatchAllowed({...base, attempt: {...initial, attempt: 2}})).toBe(false);
-    expect(dispatchAllowed({...base, attempt: {...initial, kind: "replacement"}})).toBe(false);
-    expect(dispatchAllowed({...base, attempt: {...initial, photoRef: "photo_other"}})).toBe(false);
+    expect(decidePhoto(stale, 2, replacement, {decision: "approved", source: "buyer", decidedAt: "2026-10-16T17:02:00Z"}, "2026-10-16T17:05:00Z")).toMatchObject({accepted: false, reason: "attempt_mismatch"});
+    const current = approvedPhoto(replacement, 3);
+    const base = {attempt: replacement, orderStatus: "approved" as const, photoDecision: current, paymentStatus: "captured" as const, requestStatus: "completed" as const};
+    expect(dispatchAllowed({...base, photoDecision: {...current, orderId: "other" as any}})).toBe(false);
+    expect(dispatchAllowed({...base, photoDecision: {...current, attempt: 3}})).toBe(false);
+    expect(dispatchAllowed({...base, photoDecision: {...current, kind: "reattempt"}})).toBe(false);
+    expect(dispatchAllowed({...base, photoDecision: {...current, photoRef: "photo_other"}})).toBe(false);
     expect(dispatchAllowed({...base, photoDecision: {...current, decision: "rejected"}})).toBe(false);
   });
   it("requires a distinct replacement approval and permits captured recovery", () => {
@@ -290,6 +291,7 @@ describe("settlement state, idempotency, and cancellation policy", () => {
     expect(cancellationRefundCause({requestStatus: "selected", orderStatus: "picked_up", deliveryStatus: "en_route_dropoff"})).toBe("buyer_cancel_after_pickup");
     expect(cancellationRefundCause({requestStatus: "completed", orderStatus: "recovery", deliveryStatus: "delivery_exception"})).toBe("buyer_cancel_after_pickup");
     expect(cancellationRefundCause({requestStatus: "completed", orderStatus: "recovery", deliveryStatus: "reattempt_scheduled"})).toBe("buyer_cancel_after_pickup");
+    expect(cancellationRefundCause({requestStatus: "completed", orderStatus: "recovery", deliveryStatus: "delivery_exception", pickupOccurred: false})).toBe("buyer_cancel_before_pickup");
   });
 });
 
@@ -328,9 +330,9 @@ describe("events, routing, analytics, and timezone boundaries", () => {
       occasion: "birthday", budget_bucket: "50-75",
       locality_bucket: "100 Demo Way", token: "opaque-value",
     })?.properties).toEqual({occasion: "birthday", budget_bucket: "50-75"});
-    expect(sanitizeAnalytics("payment_state_changed", {
-      from: "authorized", to: "captured", reason_code: "person_name",
-    })?.properties).toEqual({from: "authorized", to: "captured"});
+    expect(sanitizeAnalytics("payment_state_changed", {from: "authorized", to: "captured", reason_code: "person_name"})?.properties).toEqual({from: "authorized", to: "captured"});
+    expect(sanitizeAnalytics("payment_state_changed", {from: "authorized", to: "delivered"})?.properties).toEqual({from: "authorized"});
+    expect(sanitizeAnalytics("delivery_state_changed", {from: "assigned", to: "captured"})?.properties).toEqual({from: "assigned"});
   });
   it("handles fall-back and spring-forward DST plus cutoff seconds", () => {
     const fallA = evaluateServiceWindow(
