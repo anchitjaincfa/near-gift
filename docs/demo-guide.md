@@ -34,7 +34,7 @@ Make fewer than the desired proposals available and send to concierge. Operator 
 
 ### 7. No match
 
-Make zone/cutoff/budget/stock yield no eligible offers. Assert no unsafe relaxation, full/no charge, clear next step, reason-coded outcome, merchant fan-out cap, and fill-rate metric.
+Make zone/cutoff/budget/stock yield no eligible offers. Assert no unsafe relaxation, request close with no order, authorization, capture, or charge, clear next step, reason-coded outcome, merchant fan-out cap, and fill-rate metric.
 
 ### 8. Packed-photo material swap
 
@@ -74,7 +74,7 @@ Test address caught before quote, corrected after confirm, and discovered after 
 
 ### 17. Leave-safe delivery
 
-Test explicit authorization at an eligible safe location, no authorization, and unsafe/hospital context. Assert delivery succeeds only for the first with proof; otherwise courier does not leave and recovery/full-refund policy applies.
+Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, and unsafe/hospital context. Assert delivery succeeds unattended only for the first with proof. Before pickup, an infeasible attended handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave produces a full refund and courier recovery case.
 
 ### 18. Recipient block privacy
 
