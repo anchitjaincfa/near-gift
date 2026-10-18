@@ -64,6 +64,7 @@ export interface Quote {
   readonly buyerTotalCents: number;
   readonly merchantCommissionCents: number;
   readonly merchantPayoutCents: number;
+  readonly commissionWaived: boolean;
   readonly commissionWaiver?: CommissionWaiverReservation;
 }
 export interface QuoteInput {
@@ -104,6 +105,7 @@ export function calculateQuote(input: QuoteInput): Quote {
     curationFeeCents: CURATION_FEE_CENTS, deliveryFeeCents: DELIVERY_FEE_CENTS,
     buyerTotalCents: subtotal + CURATION_FEE_CENTS + DELIVERY_FEE_CENTS,
     merchantCommissionCents: commission, merchantPayoutCents: subtotal - commission,
+    commissionWaived: Boolean(waiver),
     ...(waiver ? {commissionWaiver: Object.freeze(waiver)} : {}),
   });
 }
