@@ -70,19 +70,19 @@ A `GiftTemplate` is a merchant’s logical offer. Each published change creates 
 
 ### Marketplace request/proposal
 
-A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates `MerchantAsk`s. A response creates a `PriceQuote` pinned to `TemplateVersion`, component list, price, fees snapshot, rationale, ETA, tax assumptions, and expiry. A stock reservation protects accepted capacity until expiry/release. At most three sender-visible active proposals are maintained; a house pick is operator assistance, not a hidden merchant response.
+A `GiftRequest` contains the minimum sender inputs. Merchant eligibility creates `MerchantAsk`s. A response creates a `PriceQuote` pinned to `TemplateVersion`, component list, price, fees snapshot, rationale, ETA, tax assumptions, and expiry. A stock reservation protects capacity until selection, expiry, or release. At most three sender-visible active proposals are maintained; a house pick is operator assistance, not a hidden merchant response. Auto-substitution may replace a declined/expired proposal only before selection and only under recorded sender consent.
 
 ### Fulfillment
 
-Order state and fulfillment checkpoints are separate but coordinated. Merchant confirm, packed-photo approval, pickup, and delivery each require expected versions. Substitution creates a new packed-item disclosure and explicit approval unless the policy classifies it as immaterial and pre-consented.
+Order state and fulfillment checkpoints are separate but coordinated. Selecting an active quote atomically creates the order in `PENDING_AUTHORIZATION` and commits the reservation; successful authorization is required before `PENDING_MERCHANT_CONFIRM`. An authorization decline closes the order and releases the reservation with no capture/refund. Merchant confirm, mandatory packed-photo approval, pickup, and delivery each require expected versions. Substitution creates a new packed-item disclosure and explicit approval unless the policy classifies it as immaterial and pre-consented.
 
 ### Money
 
-The internal ledger records intent and expected balances even in demo mode. Provider state is a projection reconciled through events, never the source of business policy. Authorization precedes capture; capture is intended at verified courier pickup in the reviewed design. Refund and release decisions are policy commands with reason codes. No “set paid=true” mutation exists.
+The internal ledger records intent and expected balances even in demo mode. Provider state is a projection reconciled through events, never the source of business policy. Authorization occurs at selection and before merchant confirmation; capture is intended at verified courier pickup in the reviewed design. Before capture, cancellation/failure releases an authorization and is not called a refund. After capture, a refund is a separate reason-coded command. No “set paid=true” mutation exists.
 
 ### Privacy and safety
 
-Recipient address/contact is a separately protected data class. Merchants see fulfillment-minimum data only after confirmation; couriers see pickup/drop-off minimum only while assigned. Analytics receives categorical/aggregated fields, not notes, traits, exact address, photo URLs, tokens, or raw provider payloads.
+Recipient address/contact is a separately protected data class. Before merchant confirmation, merchants never receive exact recipient name, address, unit/access instructions, contact, or note; only the coarse quoting fields are available. After confirmation, they receive fulfillment-minimum data. Couriers see pickup/drop-off minimum only while assigned. Analytics receives categorical/aggregated fields, not notes, traits, exact address, photo URLs, tokens, or raw provider payloads. Recipient content is never used for model training.
 
 ## Tenant and access model
 
