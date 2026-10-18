@@ -89,7 +89,7 @@ Freeze state machines, refund table, event schemas, fake clock/provider contract
 
 ### Phase 1 — request to proposal
 
-Build sender request, business calendars, service/cutoff policy, template/version workflow, daily stock freshness, merchant selection, asks, quotes/reservations, three-proposal comparison, no-match and house-pick recovery.
+Build sender request, business calendars, service/cutoff policy, template/version workflow, daily stock freshness, merchant selection, asks, quotes/reservations, three-proposal comparison, house pick only for `INSUFFICIENT_PROPOSALS`, and a terminal no-match path with the same delayed copy/fallbacks/no-house-pick behavior as protected block.
 
 ### Phase 2 — fulfillment loop
 
