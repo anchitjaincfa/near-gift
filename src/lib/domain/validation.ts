@@ -1,3 +1,4 @@
+import {DomainError} from "./errors";
 import {assertCents, assertVersion, parseIsoInstant} from "./money";
 import type {Delivery, GiftRequest, MerchantAsk, Offer, Order, Payment, Refund} from "./types";
 
@@ -26,14 +27,14 @@ export function validateOffer(value: Offer): Offer {
       || value.quote.templateId !== value.templateId
       || value.quote.templateVersion !== value.templateVersion
       || value.quote.itemSubtotalCents !== value.itemPriceCents) {
-    throw new Error("offer_quote_mismatch");
+    throw new DomainError("offer_quote_mismatch");
   }
   return value;
 }
 export function validateOrder(value: Order): Order {
   assertVersion(value.version, "order.version");
   if (value.quote.requestId !== value.requestId || value.quote.offerId !== value.offerId) {
-    throw new Error("order_quote_mismatch");
+    throw new DomainError("order_quote_mismatch");
   }
   if (value.readyBy) parseIsoInstant(value.readyBy, "order.readyBy");
   return value;
