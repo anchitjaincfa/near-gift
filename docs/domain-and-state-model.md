@@ -91,6 +91,7 @@ REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED_PRE_CAPTURE
 APPROVED_FOR_PICKUP/COURIER_ASSIGNED -> PICKUP_LATE | CANCELLED_PRE_CAPTURE
 PICKED_UP/DELIVERED -> DELIVERY_EXCEPTION | RECOVERY_PENDING
 PICKUP_LATE/DELIVERY_EXCEPTION/RECOVERY_PENDING -> CANCELLED_PRE_CAPTURE | REFUNDED_POST_CAPTURE | DELIVERED | CLOSED
+DELIVERED/COMPLETED -> REFUNDED_POST_CAPTURE | CLOSED
 ```
 
 `CANCELLED_PRE_CAPTURE` releases any authorization and committed reservation and creates no refund transaction. `REFUNDED_POST_CAPTURE` requires a captured payment and reason-coded refund. If custody or provider outcome is ambiguous, the only allowed result is `RECOVERY_PENDING`; no additional money movement occurs until reconciliation resolves it.
