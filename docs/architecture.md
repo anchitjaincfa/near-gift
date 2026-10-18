@@ -30,7 +30,7 @@ GET/query handlers only read projections. They never expire reservations, advanc
 
 ## Deployment topology
 
-For the reviewed demo, one web service and one worker can share a codebase but have separate process roles. Use one managed relational database and private object store per environment. Preview deployments use isolated databases or enforced workspace fixtures, isolated storage prefixes, unique secrets, and fake providers. Production-shaped staging is allowed; production traffic is not.
+For the reviewed demo, one web service and one worker can share a codebase but have separate process roles. Use one managed relational database and private object store per environment. Preview deployments use isolated databases or enforced workspace fixtures, isolated storage prefixes, unique secrets, and fake providers. Payment-sandbox staging is a separate Vercel project with separate data, secrets, auth audience and domain; it cannot share the stable demo project. Live traffic is not allowed.
 
 Environments:
 
@@ -38,8 +38,8 @@ Environments:
 - CI: per-run isolated database and storage namespace, frozen time and deterministic seeds.
 - Vercel Preview: per-branch deployment and dedicated demo workspace; reset is privileged and auditable.
 - Vercel Production target: stable demo hosting only, forced to `APP_MODE=demo`, synthetic data and fake providers.
-- Staging: production-shaped dependencies with payment-provider sandbox feasibility only; messaging/courier remain fake.
-- Live: no project/environment exists; a separate project may be created only after pilot gates and ADR-001 are resolved.
+- Staging: separate project with production-shaped dependencies and payment-provider sandbox feasibility only; messaging/courier remain fake.
+- Live: no project/environment exists; existing services reject `APP_MODE=live`/`production` at startup before binding a port. A separate project may be created only after pilot gates and ADR-001 are resolved.
 
 ## Transaction boundary
 
