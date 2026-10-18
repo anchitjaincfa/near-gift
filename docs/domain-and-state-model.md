@@ -8,7 +8,7 @@ All records carry `id`, `workspace_id`, `created_at`, and where mutable, `update
 
 - `Workspace`: environment/demo boundary, mode (`demo`, `staging`, `live`), provider configuration, retention policy.
 - `User`, `Membership`, `RoleGrant`: identity and scoped permissions; elevation/reveal grants expire.
-- `SenderProfile`: sender-owned defaults and optional consented occasion metadata; no recipient dossier.
+- `SenderProfile`: sender-owned defaults and optional consented occasion type plus sender-entered calendar date. The date is not recipient DOB, may not be used to infer age/identity, and never creates a recipient dossier.
 - `Merchant`, `MerchantLocation`, `BusinessCalendar`, `CapacityWindow`, `MerchantPause`.
 - `GiftTemplate`: stable logical offer.
 - `TemplateVersion`: immutable name, description, components, image reference, allergen/safety flags, base price, prep duration, substitution policy, publication/moderation facts.
@@ -16,7 +16,7 @@ All records carry `id`, `workspace_id`, `created_at`, and where mutable, `update
 - `GiftRequest`: occasion, recipient traits (minimized structured tags), budget range, delivery address reference, latest delivery time, sender note reference, consent snapshot, policy state.
 - `MerchantAsk`: request/location/template candidates, sent/expiry time, merchant response state.
 - `PriceQuote`: immutable template version, item amount, fees/tax snapshot, rationale, promised ready/delivery ranges, expiry, quote signature/hash.
-- `StockReservation`: quote/template capacity held, quantity, expiry/release/consume facts.
+- `StockReservation`: quote/template capacity held, quantity, expiry, commit, fulfill, and release facts.
 - `ProposalSet`: ordered sender-visible quote IDs and selection rules.
 - `Order`: chosen request/quote, lifecycle, version, cancellation/recovery reason.
 - `MerchantConfirmation`: exact accepted quote/version, ready-by promise, confirmer and time.
@@ -27,7 +27,7 @@ All records carry `id`, `workspace_id`, `created_at`, and where mutable, `update
 - `LedgerTransaction`, `LedgerEntry`, `Account`: append-only double-entry economic record.
 - `InboundEvent`, `OutboxEvent`, `DeliveryAttempt`: reliable integration records.
 - `RecoveryCase`: typed exception, owner, SLA, offered/remedy outcome.
-- `ConsentRecord`, `RecipientPreference` (block/refusal only), `RetentionTask`, `AuditEvent`.
+- `ConsentRecord`, `RecipientPreference` (recipient-owned block/refusal only), `RetentionTask`, `AuditEvent`.
 - `ModerationCase`, `RiskDecision`: input/output references with minimal retained evidence.
 
 ## State machines
@@ -58,15 +58,19 @@ Only an active, unexpired stock check and open calendar may create the normal as
 ### Reservation
 
 ```text
-HELD -> CONSUMED | RELEASED | EXPIRED
+HELD -> COMMITTED | RELEASED | EXPIRED
+COMMITTED -> FULFILLED | RELEASED
 ```
 
-A unique capacity allocation/locking strategy prevents two selections consuming the same final unit. Expiry is a worker command at the stored deadline; a concurrent selection wins only via a transactionally defined precedence and CAS.
+A unique capacity allocation/locking strategy prevents two selections committing the same final unit. Selection atomically creates the order and changes `HELD` to `COMMITTED`; authorization decline, allowed pre-fulfillment cancellation, confirmation expiry, policy block, or merchant failure changes it to `RELEASED`; completed merchant handoff changes it to `FULFILLED`. Expiry applies only to `HELD` and is a worker command at the stored deadline; a concurrent selection wins only through defined CAS precedence. No terminal reservation state may transition again.
 
 ### Order/fulfillment
 
+A sender selection is one atomic command: validate active quote and consent snapshot, create exactly one order, and commit the held reservation. It does not contact the merchant until fake authorization succeeds.
+
 ```text
-PENDING_MERCHANT_CONFIRM
+PENDING_AUTHORIZATION
+  -> PENDING_MERCHANT_CONFIRM
   -> CONFIRMED
   -> PACKING
   -> AWAITING_PACKED_APPROVAL
@@ -77,26 +81,30 @@ PENDING_MERCHANT_CONFIRM
   -> COMPLETED
 ```
 
-Exception paths:
+Exception and cancellation paths:
 
 ```text
-PENDING_MERCHANT_CONFIRM -> CONFIRMATION_EXPIRED | CANCELLED
-PACKING/AWAITING_PACKED_APPROVAL -> REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED
-APPROVED_FOR_PICKUP/COURIER_ASSIGNED -> PICKUP_LATE -> RECOVERY
-PICKED_UP -> DELIVERY_EXCEPTION -> RECOVERY -> DELIVERED | REFUNDED | CLOSED
-Any allowed state -> RECOVERY_PENDING -> resolved state per policy
+PENDING_AUTHORIZATION -> AUTHORIZATION_DECLINED | CANCELLED_PRE_CAPTURE
+PENDING_MERCHANT_CONFIRM -> CONFIRMATION_EXPIRED | CANCELLED_PRE_CAPTURE
+CONFIRMED/PACKING/AWAITING_PACKED_APPROVAL -> REMEDY_REQUESTED | CANCELLED_PRE_CAPTURE
+REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED_PRE_CAPTURE
+APPROVED_FOR_PICKUP/COURIER_ASSIGNED -> PICKUP_LATE | CANCELLED_PRE_CAPTURE
+PICKED_UP/DELIVERED -> DELIVERY_EXCEPTION | RECOVERY_PENDING
+PICKUP_LATE/DELIVERY_EXCEPTION/RECOVERY_PENDING -> CANCELLED_PRE_CAPTURE | REFUNDED_POST_CAPTURE | DELIVERED | CLOSED
 ```
+
+`CANCELLED_PRE_CAPTURE` releases any authorization and committed reservation and creates no refund transaction. `REFUNDED_POST_CAPTURE` requires a captured payment and reason-coded refund. If custody or provider outcome is ambiguous, the only allowed result is `RECOVERY_PENDING`; no additional money movement occurs until reconciliation resolves it.
 
 A state may not skip custody or money checkpoints for convenience. Operator overrides use dedicated transitions, permission, policy version, and reason.
 
 ### Packed approval
 
 ```text
-NOT_REQUIRED | PENDING -> APPROVED_EXPLICIT | APPROVED_AUTOMATIC | REMEDY_REQUESTED
-PENDING -> SUPERSEDED        (new packed version/substitution)
+PENDING -> APPROVED_EXPLICIT | APPROVED_AUTOMATIC | REMEDY_REQUESTED | SUPERSEDED
+REMEDY_REQUESTED -> PENDING | CANCELLED_PRE_CAPTURE
 ```
 
-Auto-approval runs only at its deadline against the expected packed version and order state. A simultaneous sender remedy/approval resolves through CAS; the loser sees the winning result. Material substitution always supersedes prior approval.
+Every order requires a packed photo and `PENDING` approval. Auto-approval is allowed only when the selection-time consent snapshot explicitly enables it, required notice attempts succeeded, no safety/risk hold exists, and the deadline, expected packed version, and order version still match. A simultaneous sender remedy/approval resolves through CAS; the loser sees the winning result. Material substitution always supersedes prior approval and requires a new packed version.
 
 ### Courier
 
@@ -133,7 +141,7 @@ All remedies cite the refund-matrix row/policy version. Recipient block/refusal 
 ## Invariants
 
 1. A quote always references exactly one immutable template version and fee snapshot.
-2. A selected quote must be active and its reservation atomically consumed.
+2. Selection atomically creates one `PENDING_AUTHORIZATION` order and changes its active reservation from `HELD` to `COMMITTED`; merchant confirmation is unreachable until authorization succeeds.
 3. An order has at most one current merchant confirmation, packed version, approval, and courier custody state.
 4. A material packed change invalidates previous approval.
 5. Pickup cannot occur before allowed approval; capture cannot be requested before verified pickup under the reviewed design.
@@ -141,7 +149,7 @@ All remedies cite the refund-matrix row/policy version. Recipient block/refusal 
 7. Completed/refunded commercial outcomes reconcile to payment projection and ledger, or have an open reconciliation case.
 8. Duplicate commands return the same result or a conflict; they never duplicate reservation, capture, refund, or notification.
 9. Cross-workspace references are rejected at the database/repository boundary.
-10. Recipient block/refusal never produces a recipient-risk score or merchant-visible explanation beyond neutral non-delivery instructions.
+10. Recipient block/refusal never produces a recipient-risk score or merchant-visible explanation beyond neutral non-delivery instructions. The block is recipient-owned: it is excluded from sender export, correction, and deletion and may be removed only by a verified recipient request or overriding legal obligation.
 11. Queries have no domain writes.
 12. Demo mode cannot resolve live-provider credentials.
 
@@ -151,10 +159,10 @@ Conceptual accounts: sender receivable/cash, payment processor clearing, merchan
 
 Examples are policy documentation, not accounting advice:
 
-- Authorization: record provider hold metadata; no cash ledger entry if no settlement occurred.
+- Authorization: record provider hold metadata; no cash ledger entry if no settlement occurred. A pre-capture failure/cancellation is an authorization release, not a refund.
 - Capture: debit processor clearing; credit merchant payable, courier payable, platform revenues, and tax payable according to the immutable order pricing snapshot.
-- First-three waiver: debit promo expense / credit merchant payable for the commission that otherwise would be withheld, while preserving gross economics visibility.
-- Refund: reverse affected economic accounts into refunds payable/processor clearing with immutable links to original entries.
+- First-three waiver: calculate 12% commission, credit that amount back to merchant payable, and debit platform promotion/commission-waiver expense. Merchant payable therefore equals the no-commission amount while gross commission and platform-funded waiver remain visible.
+- Refund: only after capture, reverse affected economic accounts into refunds payable/processor clearing with immutable links to original entries.
 
 Finance/tax counsel must approve account treatment before live use.
 
