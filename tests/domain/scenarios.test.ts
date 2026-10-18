@@ -79,6 +79,6 @@ describe("26 canonical demo scenarios", () => {
   it.each(DEMO_SCENARIOS)("$id $slug has a direct behavior assertion", scenario => {
     expect(scenarioById(scenario.id)).toBe(scenario);
     expect(scenario.expected.length).toBeGreaterThan(0);
-    behavior[scenario.id]();
+    behavior[scenario.id]!();
   });
 });
