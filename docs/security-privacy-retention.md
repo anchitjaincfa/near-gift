@@ -93,7 +93,7 @@ Collect sender identity/contact, structured request, minimum recipient delivery 
 
 ### Consent and preferences
 
-Consent is granular, versioned, timestamped, and withdrawable. Transactional delivery processing is separated from marketing. Sender occasion retention is opt-in and stores a sender-owned occasion type/calendar date, not recipient DOB or a hidden recipient profile. Auto-approval consent is captured at selection with policy version and may not be inferred from inactivity. A recipient block/refusal is a restricted recipient-owned operational preference, honored across future matching under a privacy-preserving key, and never used for marketing, model training, or risk scoring. Pre-selection blocks use the same anti-enumeration delay and neutral copy as later refusal/block outcomes.
+Consent is granular, versioned, timestamped, and withdrawable. Transactional delivery processing is separated from marketing. Sender occasion retention is opt-in and stores a sender-owned occasion type/calendar date, not recipient DOB or a hidden recipient profile. Auto-approval consent is captured at selection with policy version and may not be inferred from inactivity. A recipient block is a restricted recipient-owned operational preference, honored across future matching under a privacy-preserving key and never used for marketing, model training, or risk scoring. A one-off refusal is order-scoped evidence, expires under its own short retention row, and is never promoted into a persistent block/profile. Pre-selection blocks use the same anti-enumeration delay and neutral copy as later refusal/block outcomes.
 
 ### Subject requests and deletion
 
