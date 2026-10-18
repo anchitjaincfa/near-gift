@@ -39,13 +39,15 @@ Transitions require an expected record version and are atomic with audit/outbox 
 ```text
 DRAFT -> SUBMITTED -> POLICY_APPROVED -> ASKING -> PROPOSALS_READY -> SELECTED
                    -> POLICY_REVIEW -> POLICY_APPROVED | CLOSED
-ASKING -> PROPOSALS_READY | NO_MATCH | EXPIRED | CANCELLED
+ASKING -> PROPOSALS_READY | INSUFFICIENT_PROPOSALS | NO_MATCH | EXPIRED | CANCELLED
 PROPOSALS_READY -> SELECTED | EXPIRED | CANCELLED
 SELECTED -> PROPOSALS_READY | CLOSED
-NO_MATCH -> CONCIERGE_REVIEW -> ASKING | HOUSE_PICK_OFFERED | CLOSED
+INSUFFICIENT_PROPOSALS -> CONCIERGE_REVIEW -> ASKING | HOUSE_PICK_OFFERED | NO_MATCH
+HOUSE_PICK_OFFERED -> SELECTED | NO_MATCH
+NO_MATCH -> CLOSED
 ```
 
-`HOUSE_PICK_OFFERED` still requires a disclosed quote and sender acceptance. `SELECTED -> PROPOSALS_READY` occurs when authorization declines/times out/cancels, the selected merchant declines, or merchant confirmation expires **and** another unexpired quote remains; otherwise the request closes. Returning to proposals never auto-selects a replacement. Reads never cause expiry.
+`HOUSE_PICK_OFFERED` is available only from `INSUFFICIENT_PROPOSALS` when at least one safe, eligible real quote/template exists; it requires disclosure and sender acceptance. Terminal `NO_MATCH` never offers a house pick, ensuring its sender behavior can remain indistinguishable from a protected block. `SELECTED -> PROPOSALS_READY` occurs when authorization declines/times out/cancels, the selected merchant declines, or merchant confirmation expires **and** another unexpired quote remains; otherwise the request closes. Returning to proposals never auto-selects a replacement. Reads never cause expiry.
 
 ### Merchant ask
 
@@ -127,7 +129,7 @@ A state may not skip custody or money checkpoints for convenience. Operator over
 
 ```text
 PENDING -> APPROVED_EXPLICIT | APPROVED_AUTOMATIC | REMEDY_REQUESTED | SUPERSEDED
-REMEDY_REQUESTED -> PENDING | CANCELLED_PRE_CAPTURE
+REMEDY_REQUESTED -> PENDING | CANCELLED
 ```
 
 Every order requires a packed photo and `PENDING` approval. Auto-approval is allowed only when the selection-time consent snapshot explicitly enables it, required notice attempts succeeded, no safety/risk hold exists, and the deadline, expected packed version, and order version still match. A simultaneous sender remedy/approval resolves through CAS; the loser sees the winning result. Material substitution always supersedes prior approval and requires a new packed version.
@@ -135,13 +137,15 @@ Every order requires a packed photo and `PENDING` approval. Auto-approval is all
 ### Courier
 
 ```text
-UNASSIGNED -> REQUESTED -> ASSIGNED -> AT_PICKUP -> PICKED_UP
-          -> AT_DROPOFF -> DELIVERED
-REQUESTED/ASSIGNED -> DECLINED | CANCELLED | PICKUP_LATE
-PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION | DAMAGED | RECIPIENT_REFUSED
+UNASSIGNED -> REQUESTED -> ASSIGNED -> AT_PICKUP -> PICKUP_VERIFIED
+PICKUP_VERIFIED -> PICKED_UP  (only after order money records CAPTURED)
+PICKED_UP -> AT_DROPOFF -> DELIVERED
+REQUESTED/ASSIGNED/AT_PICKUP -> DECLINED | CANCELLED | PICKUP_LATE
+PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION | DAMAGED | RECIPIENT_REFUSED | RETURNING
+RETURNING -> RETURNED | DISPOSED
 ```
 
-Delivery evidence is a separate protected object. “Leave safe” requires sender authorization, location policy, and courier evidence; it is not available for unsafe contexts.
+Delivery evidence is a separate protected object. Courier `PICKUP_VERIFIED` does not transfer custody: the gift stays with the merchant while order money is `CAPTURE_PENDING`. `PICKED_UP` is accepted only after normalized capture success. “Leave safe” requires sender authorization, location policy, and courier evidence; it is not available for unsafe contexts.
 
 ### Provider payment projection
 
@@ -179,7 +183,7 @@ All remedies cite the refund-matrix row/policy version. Recipient block/refusal 
 9. Cross-workspace references are rejected at the database/repository boundary.
 10. Recipient block/refusal never produces a recipient-risk score or merchant-visible explanation beyond neutral non-delivery instructions. The block is recipient-owned: it is excluded from sender export, correction, and deletion and may be removed only by a verified recipient request or overriding legal obligation.
 11. Queries have no domain writes.
-12. Demo mode cannot resolve live-provider credentials.
+12. Workspace mode is database-constrained to `demo|staging`; `live`/`production` is absent from the type and rejected at build time and serverless function/module load. Demo mode cannot resolve live-provider credentials.
 
 ## Money accounts and entries
 
