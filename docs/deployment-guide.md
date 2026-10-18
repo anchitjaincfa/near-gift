@@ -8,10 +8,10 @@ Deploy a private, synthetic-data demo to Vercel/managed dependencies without ena
 
 - `preview`: Vercel Preview deployment per PR/branch; isolated demo workspace/data namespace; fake providers; automatic expiry.
 - `demo`: the Vercel **Production deployment target** hosts the stable reviewed URL, but runtime `APP_MODE=demo`; it uses synthetic seeds, fake providers, controlled reset/fake clock, and access control. “Production” in Vercel means stable hosting only, never live commerce.
-- `staging`: production-shaped dependencies may prove payment feasibility in a payment-provider sandbox only. Messaging and courier remain fake; no real recipients/orders.
+- `staging`: a **separate Vercel project** from preview/demo may prove payment feasibility in a payment-provider sandbox only, with its own database, storage, auth audience, secrets and domain. Messaging and courier remain fake; no real recipients/orders.
 - `live`: no Vercel project, deployment environment, domain, credentials, database, or provider connection exists. A future live system must be a separately created project after every gate and ADR-001 are resolved.
 
-Each environment uses distinct database, object prefix/bucket, cache namespace, auth audience, encryption/secrets, analytics destination and webhook secret. A runtime `APP_MODE`/equivalent is allowlisted. Unknown or inconsistent configuration fails startup. Demo banners and metadata must be unmistakable.
+Each environment uses distinct database, object prefix/bucket, cache namespace, auth audience, encryption/secrets, analytics destination and webhook secret. Preview/demo and sandbox staging are separate Vercel projects and may not share deploy tokens or data stores. Runtime accepts only `APP_MODE=demo` in the preview/demo project and `APP_MODE=staging` in the separate sandbox project. `APP_MODE=live`, `production`, an unknown value, or any mode/project/provider mismatch fails startup before binding a network port. Demo banners and metadata must be unmistakable.
 
 ## Required services
 
@@ -52,9 +52,9 @@ Names are illustrative; values belong in Vercel/managed secret stores, never Git
 - Crypto: field-encryption KMS key references, not raw keys when avoidable.
 - Observability: DSN/write-only keys, sampling and redaction policy.
 - Provider adapters: explicit `fake`; scenario control secret scoped to demo controller.
-- Feature flags: money/message/courier live flags do not exist in preview/demo; staging exposes only payment sandbox mode. `APP_MODE=demo` is mandatory for the Vercel Production target.
+- Feature flags: money/message/courier live flags do not exist in preview/demo; the separate staging project exposes only payment sandbox mode. `APP_MODE=demo` is mandatory for the Vercel Production target, and live-mode startup is unconditionally rejected.
 
-Startup validates mutually consistent mode/provider/database/workspace configuration. A CI test scans output/client source maps for server secrets.
+Startup validates project identity, allowed mode, provider types, database, storage and workspace before binding a network port. It explicitly rejects `APP_MODE=live`/`production` in every existing project. CI boots each allowed configuration, asserts forbidden modes fail startup, proves the staging sandbox project is distinct, and scans output/client source maps for server secrets.
 
 ## Database migrations
 
