@@ -1,3 +1,4 @@
+import {DomainError} from "./errors";
 import {CURATION_FEE_CENTS, DELIVERY_FEE_CENTS, assertCents, parseIsoInstant} from "./money";
 import {projectPublicOutcome, type PublicOutcome} from "./privacy";
 import {evaluateServiceWindow} from "./time";
@@ -15,11 +16,11 @@ export interface RoutingDecision {
 }
 export function toPublicRoutingDecision(decision: RoutingDecision): PublicOutcome {
   if (decision.code === "no_match") {
-    if (!decision.receivedAt) throw new Error("no-match route requires receivedAt");
+    if (!decision.receivedAt) throw new DomainError("public_projection_invalid", "no-match route requires receivedAt");
     return projectPublicOutcome({kind: "no_match", receivedAt: decision.receivedAt});
   }
   if (decision.code === "manual_review") {
-    if (!decision.receivedAt) throw new Error("manual-review route requires receivedAt");
+    if (!decision.receivedAt) throw new DomainError("public_projection_invalid", "manual-review route requires receivedAt");
     return projectPublicOutcome({kind: "failure", code: "moderation_hold", receivedAt: decision.receivedAt});
   }
   return projectPublicOutcome({kind: "route", code: decision.code, message: decision.publicExplanation});
