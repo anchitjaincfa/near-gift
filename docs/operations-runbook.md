@@ -44,6 +44,10 @@ Exact pilot SLAs depend on measured merchant/courier behavior and staffing.
 
 ## Standard procedures
 
+### Sender cancellation by stage
+
+Before selection, close the request and held quote reservation with no money movement. In `PENDING_AUTHORIZATION`, cancel the pending fake authorization and release the committed reservation. From `PENDING_MERCHANT_CONFIRM` through courier assignment before pickup, release the authorization and reservation with no charge; do not call it a refund. After verified pickup/capture, issue the exact matrix refund while safe delivery/return continues. If capture or custody is ambiguous, enter `RECOVERY_PENDING` and perform no new money movement until reconciliation. Repeats are idempotent.
+
 ### No match / insufficient proposals
 
 Verify service zone, cutoff/calendar version, stock freshness, merchant pause/capacity, budget/template eligibility, safety/moderation and fan-out. Do not loosen a safety or privacy rule silently. Ask additional eligible curated merchants within the deadline, offer a disclosed house pick, or close with full release/refund. Record no-match reason.
