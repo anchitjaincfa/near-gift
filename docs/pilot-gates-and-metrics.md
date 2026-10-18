@@ -14,10 +14,11 @@ All are required:
 
 - 26 deterministic scenarios pass in CI and preview; fixture reset and fake clock are stable.
 - No live payment, message or courier credentials/endpoints; egress test proves provider fakes.
-- State/CAS/idempotency, outbox/inbox, ledger and reconciliation invariants pass under concurrency/fault tests.
+- State/CAS/idempotency, outbox/inbox, ledger and reconciliation invariants pass under concurrency/fault tests; authorization decline and capture failure are included.
 - Horizontal/vertical RBAC and workspace isolation matrix passes for API, jobs, objects, cache, export and analytics.
-- Refund matrix and neutral block/refusal experience are implemented consistently.
-- Accessibility review meets WCAG 2.2 AA target for the core journey.
+- Refund matrix and recipient-owned neutral block/refusal experience are implemented consistently.
+- Safety, prohibited-item/food/hospital rules, moderation, abuse handling, fraud controls and human appeal pass their P0 acceptance suites.
+- Accessibility review meets WCAG 2.2 AA target for the core journey. Accessibility, safety, moderation, fraud and reconciliation are release blockers, not post-launch enhancements.
 - Secret/dependency/SAST/upload/privacy telemetry scans have no unresolved critical/high issue.
 - Preview is isolated, visibly labeled DEMO, synthetic-only, resettable and retention-controlled.
 - Runbook, ownership, known limitations and incident/contact path are published.
@@ -30,7 +31,7 @@ Each gate needs a named owner, dated artifact, sign-off, expiry/review trigger, 
 |---|---|
 | Merchant of record / contracts | ADR-001 resolved by counsel; sender/merchant/courier terms and disclosures approved |
 | Tax/accounting | Jurisdiction and marketplace-facilitator analysis; registrations; calculation/remittance/refund and gross/net accounting treatment |
-| Payments | Provider written fit; KYC/underwriting; sandbox certification for setup/auth/capture/release/refund/dispute/payout; reconciliation and descriptor/receipt |
+| Payments | Before ADR-001 resolution: feasibility proof in a payment-provider sandbox only. After legal/tax decision: provider written fit, KYC/underwriting and sandbox certification for setup/auth/capture/release/refund/dispute/payout, reconciliation and descriptor/receipt |
 | Messaging / 10DLC | Registration/use-case approval where applicable; transactional consent, opt-out, quiet hours, templates and fallback |
 | Courier | Contract/API/SLA, custody/proof, prohibited items, worker/classification review, support escalation and service-zone evidence |
 | Insurance | Platform, merchant, courier/product/cyber coverage and incident claim process approved |
@@ -56,13 +57,13 @@ Primary gates:
 |---|---|---|
 | Eligible request fill rate | Requests receiving at least one selectable on-time quote / policy-approved eligible requests | ≥ 80% before expansion; report 3-choice rate separately |
 | Three-choice rate | Requests receiving three selectable quotes within response SLA / eligible requests | Measure; do not hide with house picks |
-| On-time delivery | Delivered by accepted latest time / completed deliveries | ≥ 95% pilot target |
+| On-time delivery | Confirmed orders delivered by the originally accepted latest time / all merchant-confirmed orders (including cancellations, failures and recoveries) | ≥ 95% pilot target |
 | Merchant confirm rate/time | Confirmed selections / selections; p50/p90 minutes | ≥ 95%; threshold set after dry runs |
 | Ready-by adherence | Ready by accepted merchant promise / confirmed orders | ≥ 95% |
 | Packed-photo first-pass approval | Explicit/eligible auto-approved first packed version / packed orders | Diagnostic, not a pressure target |
 | Concierge burden | Orders with human intervention; minutes per completed order | Track by reason; sustained target ≤ 15% orders and declining |
 | Sender recovery rate | Orders with refund/replacement/remedy / authorized orders | Segment by responsibility and stage |
-| Contribution margin | Curation + commission + allocated delivery revenue − merchant/courier/processor/waiver/refund/fraud/support variable costs | Positive on mature non-waived orders before expansion |
+| Contribution margin | Curation + gross commission + allocated delivery revenue − merchant/courier/processor/refund/fraud/support costs − platform-funded waiver expense; waived commission is calculated, credited to merchant payable and debited to platform promotion expense | Positive on mature non-waived orders before expansion; waived cohort reported separately |
 
 Safety/quality guardrails:
 
@@ -80,7 +81,7 @@ Do not optimize approval speed by encouraging auto-approval, fill by unsafe/stal
 
 ## Experiment and expansion rules
 
-Initial pilot is for operational truth, not statistical proof. Pre-register major changes, keep refund/safety policy fixed during comparisons, and review qualitative failures. Expand merchants, zones, hours, occasions or categories only after two consecutive review periods meet all safety gates and primary thresholds with support capacity. Any P0, systemic ledger/capture error, recipient-safety failure, or cross-workspace leak stops the pilot.
+Before ADR-001, only payment-sandbox feasibility work is permitted; real SMS/email recipient delivery and real courier dispatch are prohibited. Initial pilot is for operational truth, not statistical proof. Pre-register major changes, keep refund/safety policy fixed during comparisons, and review qualitative failures. Expand merchants, zones, hours, occasions or categories only after two consecutive review periods meet all safety gates and primary thresholds with support capacity. Any P0, systemic ledger/capture error, recipient-safety failure, or cross-workspace leak stops the pilot.
 
 ## Weekly review pack
 
