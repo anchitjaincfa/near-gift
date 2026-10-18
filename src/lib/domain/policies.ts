@@ -1,4 +1,5 @@
 import {assertVersion, parseIsoInstant} from "./money";
+import {noMatchNotBefore} from "./privacy";
 import type {
   DeliveryStatus, GiftRequestStatus, OrderId, OrderStatus, PaymentStatus,
 } from "./types";
@@ -116,7 +117,7 @@ export function assessRequestSafety(input: {
   // Review signals take priority, so cross-signal requests never disclose block/refusal state.
   if (input.moderationFlag || input.fraudScore >= 0.8) return {route: "review"};
   if (input.recipientBlocked || input.priorRefusals >= 2) {
-    return {route: "no_match", notBefore: new Date(receivedAt + 20_000).toISOString()};
+    return {route: "no_match", notBefore: noMatchNotBefore(input.receivedAt)};
   }
   return {route: "allow"};
 }
