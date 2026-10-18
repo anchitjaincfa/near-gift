@@ -14,12 +14,30 @@ export interface AnalyticsEvent {
   readonly name: AnalyticsEventName;
   readonly properties: Readonly<Record<string, AnalyticsPrimitive>>;
 }
-const SENSITIVE_VALUE = /@|(?:bearer|token|secret|password)|\b\d{7,}\b/i;
-function safeValue(value: unknown): value is AnalyticsPrimitive {
-  if (value === null || typeof value === "boolean") return true;
-  if (typeof value === "number") return Number.isFinite(value) && Number.isSafeInteger(value);
-  return typeof value === "string" && value.length <= 64 && !SENSITIVE_VALUE.test(value);
-}
+const oneOf = (...values: readonly AnalyticsPrimitive[]) =>
+  (value: unknown): value is AnalyticsPrimitive => values.includes(value as AnalyticsPrimitive);
+const bucket = (value: unknown): value is AnalyticsPrimitive =>
+  typeof value === "string" && /^(?:under_)?\d{1,5}(?:-\d{1,5}|_plus)?$/.test(value);
+const code = (value: unknown): value is AnalyticsPrimitive =>
+  typeof value === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(value);
+const smallInt = (value: unknown): value is AnalyticsPrimitive =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 100;
+const validators: Readonly<Record<string, (value: unknown) => value is AnalyticsPrimitive>> = {
+  occasion: oneOf("birthday", "thank_you", "get_well"),
+  budget_bucket: bucket,
+  locality_bucket: oneOf("urban", "suburban", "rural", "other"),
+  route_code: oneOf("merchant_offers", "house_pick", "no_match", "manual_review"),
+  eligible_count: smallInt,
+  offer_rank: oneOf(1, 2, 3),
+  item_price_bucket: bucket,
+  response_minutes_bucket: bucket,
+  decision: oneOf("approved", "rejected"),
+  decision_source: oneOf("buyer", "auto"),
+  from: code, to: code, reason_code: code,
+  responsible_party: oneOf("buyer", "merchant", "courier", "platform", "shared"),
+  amount_bucket: bucket,
+  manual_review: oneOf(true, false),
+};
 export function sanitizeAnalytics(
   name: string, input: Readonly<Record<string, unknown>>,
 ): AnalyticsEvent | undefined {
@@ -28,16 +46,17 @@ export function sanitizeAnalytics(
   const allowed = new Set<string>(ANALYTICS_SCHEMA[eventName]);
   const properties: Record<string, AnalyticsPrimitive> = {};
   for (const [key, value] of Object.entries(input)) {
-    if (allowed.has(key) && safeValue(value)) properties[key] = value;
+    const validate = validators[key];
+    if (allowed.has(key) && validate?.(value)) properties[key] = value;
   }
   return Object.freeze({name: eventName, properties: Object.freeze(properties)});
 }
 
 export type PublicFailureCode =
-  | "not_available" | "payment_not_completed" | "request_needs_review"
+  | "no_match" | "payment_not_completed" | "request_needs_review"
   | "delivery_issue" | "try_again";
 const NO_MATCH = Object.freeze({
-  code: "not_available" as const,
+  code: "no_match" as const,
   message: "No suitable same-day option is available for this request.",
 });
 const PUBLIC_FAILURES = new Map<string, {readonly code: PublicFailureCode; readonly message: string}>([
@@ -45,8 +64,8 @@ const PUBLIC_FAILURES = new Map<string, {readonly code: PublicFailureCode; reado
   ["recipient_blocked", NO_MATCH],
   ["recipient_refused", NO_MATCH],
   ["repeat_refusal", NO_MATCH],
-  ["template_stale", {code: "not_available", message: "That option is no longer available."}],
-  ["merchant_declined", {code: "not_available", message: "The selected shop could not confirm this order."}],
+  ["template_stale", {code: "no_match", message: "That option is no longer available."}],
+  ["merchant_declined", {code: "no_match", message: "The selected shop could not confirm this order."}],
   ["payment_declined", {code: "payment_not_completed", message: "Payment could not be completed. Try another payment method."}],
   ["fraud_review", {code: "request_needs_review", message: "This request needs a brief review before it can continue."}],
   ["moderation_hold", {code: "request_needs_review", message: "This request needs a brief review before it can continue."}],
