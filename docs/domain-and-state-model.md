@@ -90,26 +90,29 @@ PENDING_AUTHORIZATION
 AWAITING_PACKED_APPROVAL -> REMEDY_REQUESTED -> AWAITING_PACKED_APPROVAL | CANCELLED
 APPROVED_FOR_PICKUP/COURIER_ASSIGNED -> AWAITING_PACKED_APPROVAL  (approval revoked; halt courier; repack/reapprove)
 COURIER_ASSIGNED -> PICKUP_LATE
+PICKUP_LATE -> COURIER_ASSIGNED  (reconciliation resolution only)
 PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION
+DELIVERY_EXCEPTION -> AT_DROPOFF  (reconciliation resolution only)
 PICKED_UP/AT_DROPOFF/DELIVERY_EXCEPTION -> RETURNING -> RETURNED | DISPOSED
 Any pre-PICKED_UP state -> CANCELLED  (only under the matrix and coordinated money release)
 DELIVERED/COMPLETED -> COMPLAINT_OPEN  (never “cancelled”; fulfillment fact remains)
 ```
 
-`PICKUP_VERIFIED` means courier identity, item, packed approval, and handoff conditions are checked, but custody remains with the merchant. It atomically moves order money to `CAPTURE_PENDING` and emits the capture outbox command. Only a normalized capture success may record the immutable `captured_at` checkpoint; only then may merchant-to-courier custody move to `PICKED_UP`. Capture failure leaves custody with the merchant and sets order recovery to `RECOVERY_PENDING`. `DELIVERED` requires the historical `captured_at`/`CAPTURED` checkpoint; a later `REFUND_PENDING` or `REFUNDED` money state does not erase it.
+`PICKUP_VERIFIED` means courier identity, item, packed approval, and handoff conditions are checked, but custody remains with the merchant. It atomically moves order money to `CAPTURE_PENDING` and emits the capture outbox command. Only a normalized capture success may record the immutable `captured_at` checkpoint; only then may merchant-to-courier custody move to `PICKED_UP`. Capture failure leaves custody with the merchant, sets order recovery to `RECOVERY_PENDING`, and on reconciliation either retries capture with the same key or moves order money `CAPTURE_PENDING -> RELEASE_PENDING` while courier state moves `PICKUP_VERIFIED -> CANCELLED`. `DELIVERED` requires the historical `captured_at`/`CAPTURED` checkpoint; a later `REFUND_PENDING` or `REFUNDED` money state does not erase it.
 
 #### Order money state
 
 ```text
-NO_AUTHORIZATION -> AUTHORIZATION_PENDING -> AUTHORIZED
+NO_AUTHORIZATION -> AUTHORIZATION_PENDING -> AUTHORIZED | AUTHORIZATION_DECLINED
 AUTHORIZATION_PENDING -> AUTH_CANCEL_PENDING -> AUTH_CANCELLED
 AUTH_CANCEL_PENDING + late authorization success -> RELEASE_PENDING
 AUTHORIZED -> RELEASE_PENDING -> RELEASED
 AUTHORIZED -> CAPTURE_PENDING -> CAPTURED
+CAPTURE_PENDING -> RELEASE_PENDING  (reconciliation only after failed capture with merchant custody)
 CAPTURED -> REFUND_PENDING -> PARTIALLY_REFUNDED | REFUNDED
 ```
 
-`RELEASE_PENDING` and `REFUND_PENDING` are durable order states, not inferred from provider UI. A pre-pickup cancellation may set fulfillment `CANCELLED` while money is `RELEASE_PENDING`; sender-visible cancellation is not financially complete until `RELEASED`. A post-capture remedy sets money to `REFUND_PENDING` while fulfillment independently continues through safe delivery, return, or disposal. `PARTIALLY_REFUNDED`/`REFUNDED` are money outcomes only.
+`AUTHORIZATION_DECLINED` is a terminal order-money state for that selection attempt and drives request `SELECTED -> PROPOSALS_READY|CLOSED`; it cannot transition to authorized. `RELEASE_PENDING` and `REFUND_PENDING` are durable order states, not inferred from provider UI. A pre-pickup cancellation may set fulfillment `CANCELLED` while money is `RELEASE_PENDING`; sender-visible cancellation is not financially complete until `RELEASED`. A post-capture remedy sets money to `REFUND_PENDING` while fulfillment independently continues through safe delivery, return, or disposal. `PARTIALLY_REFUNDED`/`REFUNDED` are money outcomes only.
 
 #### Order recovery overlay
 
@@ -141,7 +144,10 @@ UNASSIGNED -> REQUESTED -> ASSIGNED -> AT_PICKUP -> PICKUP_VERIFIED
 PICKUP_VERIFIED -> PICKED_UP  (only after order money records CAPTURED)
 PICKED_UP -> AT_DROPOFF -> DELIVERED
 REQUESTED/ASSIGNED/AT_PICKUP -> DECLINED | CANCELLED | PICKUP_LATE
+PICKUP_VERIFIED -> PICKED_UP | CANCELLED
+PICKUP_LATE -> ASSIGNED  (reconciliation resolution only)
 PICKED_UP/AT_DROPOFF -> DELIVERY_EXCEPTION | DAMAGED | RECIPIENT_REFUSED | RETURNING
+DELIVERY_EXCEPTION -> AT_DROPOFF  (reconciliation resolution only)
 RETURNING -> RETURNED | DISPOSED
 ```
 
@@ -151,12 +157,19 @@ Delivery evidence is a separate protected object. Courier `PICKUP_VERIFIED` does
 
 ```text
 METHOD_SETUP_PENDING -> METHOD_READY | METHOD_SETUP_CANCELLED | METHOD_SETUP_TIMED_OUT | METHOD_SETUP_FAILED
-PROVIDER_AUTH_PENDING -> PROVIDER_AUTHORIZED | PROVIDER_DECLINED | PROVIDER_AUTH_CANCELLED | PROVIDER_AUTH_TIMED_OUT
+METHOD_SETUP_FAILED -> METHOD_SETUP_PENDING  (same-key reconciliation retry)
+PROVIDER_AUTH_PENDING -> PROVIDER_AUTHORIZED | PROVIDER_DECLINED | PROVIDER_AUTH_CANCEL_PENDING | PROVIDER_AUTH_TIMED_OUT
+PROVIDER_AUTH_CANCEL_PENDING -> PROVIDER_AUTH_CANCELLED | PROVIDER_AUTH_CANCEL_FAILED | PROVIDER_LATE_AUTHORIZED
+PROVIDER_AUTH_CANCEL_FAILED -> PROVIDER_AUTH_CANCEL_PENDING  (same-key reconciliation retry)
 PROVIDER_AUTH_CANCELLED/PROVIDER_AUTH_TIMED_OUT -> PROVIDER_LATE_AUTHORIZED
 PROVIDER_LATE_AUTHORIZED -> PROVIDER_VOID_PENDING -> PROVIDER_VOIDED | PROVIDER_VOID_FAILED
+PROVIDER_VOID_FAILED -> PROVIDER_VOID_PENDING  (same-key reconciliation retry)
 PROVIDER_AUTHORIZED -> PROVIDER_RELEASE_PENDING -> PROVIDER_RELEASED | PROVIDER_RELEASE_FAILED
+PROVIDER_RELEASE_FAILED -> PROVIDER_RELEASE_PENDING  (same-key reconciliation retry)
 PROVIDER_AUTHORIZED -> PROVIDER_CAPTURE_PENDING -> PROVIDER_CAPTURED | PROVIDER_CAPTURE_FAILED
+PROVIDER_CAPTURE_FAILED -> PROVIDER_CAPTURE_PENDING | PROVIDER_RELEASE_PENDING  (reconciliation decision; same key)
 PROVIDER_CAPTURED -> PROVIDER_REFUND_PENDING -> PROVIDER_PARTIALLY_REFUNDED | PROVIDER_REFUNDED | PROVIDER_REFUND_FAILED
+PROVIDER_REFUND_FAILED -> PROVIDER_REFUND_PENDING  (same-key reconciliation retry)
 ```
 
 `METHOD_READY` is a hard selection guard: without it no order, committed reservation, or authorization command may be created. This projection records provider facts only; it never enters the order-only state `RECOVERY_PENDING`. A normalized cancel/void/release/capture/refund failure event invokes an application command that CAS-transitions the order recovery overlay to `RECOVERY_PENDING` while preserving the failed provider projection and the order’s durable pending money state. A late authorization success after cancel/timeout must be voided; it cannot revive the order. Retries reuse the original idempotency key. Out-of-order events do not regress projection or order state.
