@@ -74,7 +74,7 @@ Test address caught before quote, corrected after confirm, and discovered after 
 
 ### 17. Leave-safe delivery
 
-Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, unsafe context, and a hospital that rejects access before and after pickup. Assert delivery succeeds unattended only for the first with proof. Before pickup, infeasible attended/hospital handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave or rejected hospital access sets order recovery pending, moves money through `REFUND_PENDING` after reconciliation, and independently continues safe delivery/return/disposal. This is the explicit acceptance subcase for the hospital row in the refund matrix.
+Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, unsafe context, and a hospital that rejects access before and after pickup. Assert delivery succeeds unattended only for the first with proof. Before pickup, infeasible attended/hospital handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave or rejected hospital access sets order recovery pending, moves money `CAPTURED -> REFUND_PENDING -> REFUNDED` after reconciliation, and independently records `DELIVERED`, `RETURNED`, or `DISPOSED`. This is the explicit acceptance subcase for the hospital row in the refund matrix.
 
 ### 18. Recipient block privacy
 
