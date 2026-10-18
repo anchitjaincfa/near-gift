@@ -4,13 +4,13 @@
 
 Use fake providers, fake identities/addresses, a dedicated workspace, and a controllable fake clock. Reset to the named seed between scenarios. Every scenario must assert UI outcome, final domain state/version, audit event, outbox/inbox behavior, ledger balance, and absence of recipient PII in logs/analytics. “Post-capture full refund” follows the refund matrix; every pre-capture exit is release/no charge. No scenario sends a real message, dispatches a courier, or moves money.
 
-Common happy-path seed: sender submits a birthday/thank-you/get-well request with traits, budget, fake address and latest time; three eligible shops respond from current ready-template versions; sender selects; one `PENDING_AUTHORIZATION` order is created and its reservation committed; fake authorization succeeds; only then may the merchant confirm and pack; the mandatory packed photo is approved; verified courier pickup triggers fake capture; delivery completes.
+Common happy-path seed: sender submits a birthday/thank-you/get-well request with traits, budget, fake address and latest time; three eligible shops respond from current ready-template versions; sender selects; one `PENDING_AUTHORIZATION` order is created and its reservation committed; fake authorization succeeds; only then may the merchant confirm and pack; the mandatory packed photo is approved; courier `PICKUP_VERIFIED` leaves custody with the merchant and triggers fake capture; capture success records `CAPTURED`, then custody moves to `PICKED_UP`; delivery completes.
 
 ## Scenarios
 
 ### 1. Happy path — merchant commission waiver
 
-Seed merchant with two prior completed eligible orders, then complete two orders concurrently. Run the common path for both. Assert exactly three comparable proposals at most, immutable quote/version, one committed reservation per winning order, order creation in `PENDING_AUTHORIZATION`, authorization before merchant confirmation, and **zero recipient name/address/contact/note/access-instruction PII visible to the merchant before confirmation**. Assert USD 9 curation and USD 12 delivery display; 12% commission is calculated; exactly one concurrent completion receives the third waiver via locked/CAS allocation and unique completion sequence; its commission is credited to merchant payable and debited to platform waiver expense; the fourth order does not receive a waiver. Assert capture once per order, balanced ledgers, and completion timelines.
+Seed merchant with two prior completed eligible orders, then complete two orders concurrently. Run the common path for both. Assert exactly three comparable proposals at most, immutable quote/version, one committed reservation per winning order, order creation in `PENDING_AUTHORIZATION`, authorization before merchant confirmation, and **zero recipient name/address/contact/note/access-instruction PII visible to the merchant before confirmation**. Assert USD 9 curation and USD 12 delivery display; 12% commission is calculated; exactly one concurrent completion receives the third waiver via locked/CAS allocation and unique completion sequence; its commission is credited to merchant payable and debited to platform waiver expense; the fourth order does not receive a waiver. Then refund the waived third completion: assert linked reversal entries for captured cash/clearing, merchant payable, platform revenue, tax/courier as applicable, plus waiver credit/promotion expense; the immutable third waiver slot remains consumed and the concurrent/fourth order never gains it. Assert capture once per order, balanced ledgers, and completion timelines.
 
 ### 2. Happy path — post-waiver economics
 
@@ -18,7 +18,7 @@ Seed merchant with three completed eligible orders. Complete an order. Assert no
 
 ### 3. Merchant decline and bounded auto-substitution
 
-Before selection, one of three shops declines. With sender pre-consent and feasible deadline, ask the next eligible merchant and replace the unavailable proposal without worsening price/latest time outside consent. Without consent, show remaining proposals. Then select and simulate a post-selection merchant failure: assert no auto-substitution, authorization/reservation release with no charge, and a fresh sender selection. Assert bounded fan-out, neutral copy, no stale quote selection and no fee/commission for decline.
+Before selection, one of three shops declines. With sender pre-consent and feasible deadline, ask the next eligible merchant and replace the unavailable proposal without worsening price/latest time outside consent. Without consent, show remaining proposals. Then select and simulate a post-selection merchant decline: assert no auto-substitution, order money `RELEASE_PENDING -> RELEASED` with no charge, committed reservation release, and request `SELECTED -> PROPOSALS_READY` only when another unexpired quote remains; the sender must freshly select. Assert bounded fan-out, neutral copy, no stale quote selection and no fee/commission for decline.
 
 ### 4. Last-unit reservation race
 
@@ -26,15 +26,15 @@ Two senders select quotes backed by one unit at nearly the same instant. Execute
 
 ### 5. Merchant confirmation arrives after deadline
 
-After successful authorization, advance clock past confirmation deadline, run expiry, then deliver confirm. Assert the late command cannot revive the order, the committed reservation and authorization are released with no charge (not refunded), and the event is audited as rejected/no-op.
+After successful authorization, advance clock past confirmation deadline, run expiry, then deliver confirm. Assert the late command cannot revive the order; order money moves `RELEASE_PENDING -> RELEASED`, the committed reservation releases with no charge, and request `SELECTED -> PROPOSALS_READY` only when another unexpired quote remains (otherwise `CLOSED`). Audit the late confirm as rejected/no-op.
 
 ### 6. Disclosed house pick
 
-Make fewer than the desired proposals available and send to concierge. Operator offers a house pick with a real immutable quote, rationale, exact total and ETA. Assert it is visibly labeled and requires sender selection; no silent order creation or authorization.
+Create `INSUFFICIENT_PROPOSALS` with one or two safe eligible quotes/templates and send to concierge. Operator offers a house pick with a real immutable quote, rationale, exact total and ETA. Assert it is visibly labeled and requires sender selection; no silent order creation or authorization. Assert house pick is unavailable from terminal `NO_MATCH` or a protected block.
 
 ### 7. No match
 
-Make zone/cutoff/budget/stock yield no eligible offers. After the configured response/anti-enumeration delay, assert neutral “not available” copy, the standard edit-and-resubmit-later or close fallbacks, and identical resubmission timing. Assert no unsafe relaxation, no order/authorization/capture/charge, reason-coded internal outcome, merchant fan-out cap, and fill-rate metric.
+Make zone/cutoff/budget/stock yield no eligible offers. After the configured response/anti-enumeration delay, assert neutral “not available” copy, the standard edit-and-resubmit-later or close fallbacks, identical resubmission timing, and no house-pick option. Assert no unsafe relaxation, no order/authorization/capture/charge, reason-coded internal outcome, merchant fan-out cap, and fill-rate metric.
 
 ### 8. Packed-photo material swap
 
@@ -54,19 +54,19 @@ Advance past accepted ready-by before packed-ready. Assert recovery queue, revis
 
 ### 12. Courier late
 
-Simulate assignment/pickup delay. Before pickup, assert sender may affirm a revised ETA; otherwise cancel courier and release authorization/reservation with no charge. After pickup/capture, missing the accepted latest time deterministically produces a full refund while safe delivery/return continues; if custody/capture is ambiguous, assert `RECOVERY_PENDING`: money/payout freezes while safe delivery/return and sender communication continue. Record courier SLA without blaming merchant automatically.
+Simulate assignment/pickup delay. Before pickup, assert sender may affirm a revised ETA; otherwise cancel courier and release authorization/reservation with no charge. After pickup/capture, enter order recovery, move money `CAPTURED -> REFUND_PENDING -> REFUNDED`, and keep fulfillment moving to the real `DELIVERED`/`RETURNED`/`DISPOSED` outcome; if custody/capture is ambiguous, assert `RECOVERY_PENDING`: money/payout freezes while safe delivery/return and sender communication continue. Record courier SLA without blaming merchant automatically.
 
 ### 13. Damage by custody stage
 
-Test photo-documented damage before and after pickup. Before pickup: repack/reapprove by latest time or release authorization/reservation with no charge. After pickup/capture: full refund, with replacement only if sender explicitly accepts it; open courier/insurance case separately. Ambiguous custody enters `RECOVERY_PENDING`; money/payout freezes while safety return/recall and sender communication continue.
+Test photo-documented damage before and after pickup. Before pickup: repack/reapprove by latest time or release authorization/reservation with no charge. After pickup/capture: set order recovery pending, move money `CAPTURED -> REFUND_PENDING -> REFUNDED`, and independently record safe `DELIVERED`, `RETURNED`, or `DISPOSED`; replacement requires explicit sender acceptance and courier/insurance case stays separate. Ambiguous custody enters `RECOVERY_PENDING`; money/payout freezes while safety return/recall and sender communication continue.
 
 ### 14. Webhook disorder, authorization decline, and capture failure
 
-Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Exercise: method setup cancel/timeout/failure; `METHOD_READY` guard; pending authorization cancel and timeout; late authorization success followed by mandatory void/release; auth-cancel failure; authorization decline; release failure; capture failure at verified pickup; and refund failure after capture. Assert no order/reservation/auth without `METHOD_READY`; decline returns the request `SELECTED -> PROPOSALS_READY`, releases the reservation, never contacts the merchant, and creates no refund. Every late-success void and every void/release/capture/refund failure enters the defined recovery path, freezes new money/payout actions, permits safety stop/return and sender service recovery, and retains the original idempotency key. Verify signatures, inbox append/dedupe, no regression, no duplicate effect, and balanced ledger.
+Deliver authorized/captured/refunded provider events twice and in reverse order, including a stale event. Exercise: method setup cancel/timeout/failure; `METHOD_READY` guard; pending authorization cancel and timeout; late authorization success followed by mandatory void/release; auth-cancel failure; authorization decline; release failure; capture failure at verified pickup; and refund failure after capture. Assert no order/reservation/auth without `METHOD_READY`; decline returns the request `SELECTED -> PROPOSALS_READY`, releases the reservation, never contacts the merchant, and creates no refund. Every late-success void and every void/release/capture/refund failure CAS-sets the **order** recovery overlay to `RECOVERY_PENDING` while provider projection remains in its provider failure state and the durable order money state remains pending. Capture failure at `PICKUP_VERIFIED` leaves custody with the merchant; only capture success permits `PICKED_UP`. Assert the recovery freeze permits safety stop/return and sender service recovery and retains the original idempotency key. Verify signatures, inbox append/dedupe, no regression, no duplicate effect, and balanced ledger.
 
 ### 15. Cancellation at every stage
 
-Cancel in draft, asking, proposal, `PENDING_AUTHORIZATION`, pending confirm, packing, awaiting approval, approved, assigned, picked-up and delivered states. Assert no order/no money before selection; pending auth cancellation cancels auth and releases reservation; every later pre-pickup cancellation releases authorization with no charge; every post-pickup captured cancellation uses the exact refund cell; ambiguity enters `RECOVERY_PENDING`; money/payout freezes while safety stop/return and sender communication continue. Assert no arbitrary prep deduction and idempotent repeats.
+Request cancellation in draft, asking, proposal, `PENDING_AUTHORIZATION`, pending confirm, packing, awaiting approval, approved, assigned, `PICKUP_VERIFIED`, picked-up, delivered and completed states. Assert no order/no money before selection. Before `PICKUP_VERIFIED`, fulfillment becomes `CANCELLED` and money moves through pending cancel/release to no charge; release failure sets order recovery pending. At `PICKUP_VERIFIED`/capture pending, recovery resolves capture before cancel/release and custody stays merchant. At/after `PICKED_UP`, cancellation is rejected and a complaint/recovery case is opened: any refund moves money through `REFUND_PENDING`, while fulfillment still records `DELIVERED`, `RETURNED`, or `DISPOSED`. Assert no arbitrary prep deduction and idempotent repeats.
 
 ### 16. Wrong address
 
@@ -74,7 +74,7 @@ Test address caught before quote, corrected after confirm, and discovered after 
 
 ### 17. Leave-safe delivery
 
-Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, unsafe context, and a hospital that rejects access before and after pickup. Assert delivery succeeds unattended only for the first with proof. Before pickup, infeasible attended/hospital handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave or rejected hospital access enters recovery, allows safe return, and produces a full refund after reconciliation. This is the explicit acceptance subcase for the hospital row in the refund matrix.
+Test explicit leave-safe authorization at an eligible safe location, no leave-safe authorization, unsafe context, and a hospital that rejects access before and after pickup. Assert delivery succeeds unattended only for the first with proof. Before pickup, infeasible attended/hospital handoff releases authorization/reservation with no charge; after pickup/capture, unauthorized/unsafe leave or rejected hospital access sets order recovery pending, moves money through `REFUND_PENDING` after reconciliation, and independently continues safe delivery/return/disposal. This is the explicit acceptance subcase for the hospital row in the refund matrix.
 
 ### 18. Recipient block privacy
 
@@ -86,7 +86,7 @@ Recipient refuses without explaining. Assert the same delay/copy as block, pre-c
 
 ### 20. Fraud controls and appeal
 
-Trigger velocity/payment/device rules before ask and after authorization. Assert appropriate pause/release, no raw risk features in UI/logs, versioned decision and reviewer, legitimate-user appeal, no duplicate capture, and workspace-scoped evidence.
+Trigger velocity/payment/device rules before ask, after authorization, after pickup/capture, and after completed delivery. Before capture assert pause/release/no charge. After capture but before physical resolution, assert the deterministic demo outcome: order recovery pending, safe stop/return, then full refund to the original fake method and no partner payout while unresolved. After delivered/completed, preserve fulfillment, open a risk/appeal case, and make no automatic second fulfillment action; any provider dispute is modeled separately. Assert no raw risk features in UI/logs, versioned decision/reviewer, appeal, no duplicate capture/refund, and workspace-scoped evidence.
 
 ### 21. Template/note moderation and unsafe item
 
