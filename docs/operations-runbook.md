@@ -46,15 +46,15 @@ Exact pilot SLAs depend on measured merchant/courier behavior and staffing.
 
 ### Sender cancellation by stage
 
-Before selection, close the request and held quote reservation with no money movement. In `PENDING_AUTHORIZATION`, cancel the pending fake authorization and release the committed reservation. From `PENDING_MERCHANT_CONFIRM` through courier assignment before pickup, release the authorization and reservation with no charge; do not call it a refund. After verified pickup/capture, issue the exact matrix refund while safe delivery/return continues. If capture or custody is ambiguous, enter `RECOVERY_PENDING`; freeze money/payout but continue safety stop/return and sender service recovery until reconciliation. Repeats are idempotent.
+Before selection, close the request and held quote reservation with no money movement. In `PENDING_AUTHORIZATION`, set fulfillment `CANCELLED`, cancel pending fake authorization and release the committed reservation. From `PENDING_MERCHANT_CONFIRM` through courier assignment before `PICKUP_VERIFIED`, set fulfillment `CANCELLED` and order money `RELEASE_PENDING`; the provider success moves it to `RELEASED`/no charge. A release failure sets the order recovery overlay to `RECOVERY_PENDING` before any further action. At/after `PICKED_UP`, cancellation is rejected: open complaint/recovery, preserve and continue delivery/return/disposal, and move money through `REFUND_PENDING` only when the matrix grants a refund. Repeats are idempotent.
 
 ### No match / insufficient proposals
 
-Verify service zone, cutoff/calendar version, stock freshness, merchant pause/capacity, budget/template eligibility, safety/moderation and fan-out. Do not loosen a safety or privacy rule silently. Ask additional eligible curated merchants within the deadline, offer a disclosed house pick, or close the pre-selection request with no order, authorization, capture, or charge. Record no-match reason.
+Verify service zone, cutoff/calendar version, stock freshness, merchant pause/capacity, budget/template eligibility, safety/moderation and fan-out. Do not loosen a safety or privacy rule silently. A disclosed house pick is permitted only for `INSUFFICIENT_PROPOSALS` with at least one safe eligible quote/template. Terminal `NO_MATCH` uses the standard delayed unavailable copy, edit/resubmit-later/close fallbacks, and **never offers house pick**, exactly like protected block. Close with no order, authorization, capture, or charge and record the private reason.
 
 ### Merchant decline, stale stock or reservation race
 
-Before selection only, release the held reservation, mark the quote unavailable, and use bounded auto-substitution only when the sender pre-consented and the replacement does not worsen price/latest time. After selection, never auto-substitute: close/recover the selected order, release the authorization and committed reservation with no charge, and require a fresh sender selection. Repeated stale stock affects merchant quality gates.
+Before selection only, release the held reservation, mark the quote unavailable, and use bounded auto-substitution only when the sender pre-consented and the replacement does not worsen price/latest time. After selection, never auto-substitute: set the order money to `RELEASE_PENDING`; after provider release success, release the reservation/no charge and transition the request `SELECTED -> PROPOSALS_READY` if a still-valid quote remains. Merchant decline or confirmation expiry uses the same guard; otherwise close. Repeated stale stock affects merchant quality gates.
 
 ### Late confirmation / missed ready-by
 
@@ -68,9 +68,13 @@ Compare packed version/components against the quote. A material substitution sup
 
 Inspect order and packed versions plus command audit. The first valid CAS transition wins. If the sender’s remedy command committed, auto-approval is ineligible. Do not manually flip state; invoke a reasoned recovery command if an invariant was violated.
 
+### Pickup verification and capture
+
+At courier arrival, verify courier, gift, packed approval and handoff conditions, then record `PICKUP_VERIFIED`; merchant retains custody. Move order money to `CAPTURE_PENDING` and send one capture command. Only normalized provider success records `captured_at`/`CAPTURED` and enables `PICKED_UP`. Capture failure sets the order—not the provider projection—to `RECOVERY_PENDING`; the gift remains with the merchant. Reconciliation may retry with the same idempotency key or move money through `RELEASE_PENDING`, cancel, and return the gift to merchant stock. `DELIVERED` is rejected without historical capture success.
+
 ### Courier late / delivery exception / damage
 
-Determine custody from signed events and evidence. Before pickup, a missed latest time or damage ends in courier cancellation plus authorization/reservation release and no charge unless the sender affirmatively accepts a revised ETA/repacked gift. After pickup/capture, a missed latest time or damage receives a full refund; a replacement occurs only with explicit sender acceptance, and courier/insurance allocation follows separately. If custody or capture is ambiguous, enter `RECOVERY_PENDING`; freeze money/payout while safety stop/return and sender communication continue until reconciled.
+Enter order `RECOVERY_PENDING` before resolving any post-pickup lateness, delivery exception, damage, or ambiguous custody. Determine custody from signed events and evidence. Before pickup, a missed latest time or damage ends in courier cancellation plus authorization/reservation release and no charge unless the sender affirmatively accepts a revised ETA/repacked gift. After pickup/capture, money moves through `REFUND_PENDING` to a full refund while fulfillment independently continues to safe `DELIVERED`, `RETURNED`, or `DISPOSED`; a replacement occurs only with explicit sender acceptance, and courier/insurance allocation follows separately. If custody or capture is ambiguous, enter `RECOVERY_PENDING`; freeze money/payout while safety stop/return and sender communication continue until reconciled.
 
 ### Wrong address
 
@@ -90,7 +94,7 @@ Verify signature, provider/account/event ID and payload hash. Inbox dedupe shoul
 
 ### Payment/capture/refund ambiguity
 
-Enter `RECOVERY_PENDING`, freeze every new capture/void/release/refund/payout command, and open reconciliation. The freeze does not block safety-only stop/return/recall, sender communication, or non-monetary service recovery. Compare domain state, outbox attempts, inbound events, provider object and ledger. Retry only with the same idempotency key when contractually safe. Only the reasoned reconciliation-resolution command may perform the single correct release or refund; a compensating ledger transaction references the original and posted entries are never edited.
+Set the **order recovery overlay** to `RECOVERY_PENDING`, retain its durable money state (`RELEASE_PENDING`, `CAPTURE_PENDING`, or `REFUND_PENDING`), freeze every new capture/void/release/refund/payout command, and open reconciliation. Provider projection remains a provider fact and never stands in for order recovery. The freeze does not block safety-only stop/return/recall, sender communication, or non-monetary service recovery. Compare domain state, outbox attempts, inbound events, provider object and ledger. Retry only with the same idempotency key when contractually safe. Only the reasoned reconciliation-resolution command may perform the single correct release or refund; a compensating ledger transaction references the original and posted entries are never edited.
 
 ## Incident severity
 
