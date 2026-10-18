@@ -36,9 +36,10 @@ Environments:
 
 - Local developer: in-memory or disposable services, fake clock/providers.
 - CI: per-run isolated database and storage namespace, frozen time and deterministic seeds.
-- Preview: per-branch deployment and dedicated demo workspace; reset is privileged and auditable.
-- Staging: production topology with provider sandboxes only.
-- Production: intentionally blocked until pilot gates and ADR-001 are resolved.
+- Vercel Preview: per-branch deployment and dedicated demo workspace; reset is privileged and auditable.
+- Vercel Production target: stable demo hosting only, forced to `APP_MODE=demo`, synthetic data and fake providers.
+- Staging: production-shaped dependencies with payment-provider sandbox feasibility only; messaging/courier remain fake.
+- Live: no project/environment exists; a separate project may be created only after pilot gates and ADR-001 are resolved.
 
 ## Transaction boundary
 
