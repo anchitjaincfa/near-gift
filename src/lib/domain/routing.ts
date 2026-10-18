@@ -35,6 +35,7 @@ export interface MatchCandidate {
 export interface RouteRequestInput {
   readonly candidates: readonly MatchCandidate[];
   readonly nowIso: string;
+  readonly receivedAt: string;
   readonly latestAcceptableAt: string;
   readonly budgetCents: number;
   readonly housePickAvailable: boolean;
@@ -48,9 +49,10 @@ function delayedNoMatch(receivedAt: string, reasons: readonly string[]): Routing
 }
 export function routeRequest(input: RouteRequestInput): RoutingDecision {
   const now = parseIsoInstant(input.nowIso, "nowIso");
+  parseIsoInstant(input.receivedAt, "receivedAt");
   const latest = parseIsoInstant(input.latestAcceptableAt, "latestAcceptableAt");
   const budget = assertCents(input.budgetCents, "budgetCents");
-  if (latest <= now) return delayedNoMatch(input.nowIso, ["latest_time_elapsed"]);
+  if (latest <= now) return delayedNoMatch(input.receivedAt, ["latest_time_elapsed"]);
   const reasons: string[] = [];
   const eligible = input.candidates.filter(({availability, template, distanceMiles, tagScore, estimatedDeliveryAt}) => {
     if (availability.paused) { reasons.push("merchant_paused"); return false; }
@@ -97,7 +99,7 @@ export function routeRequest(input: RouteRequestInput): RoutingDecision {
     code: "house_pick", publicExplanation: "We can prepare a curated backup option.",
     internalReasons: [...reasons, "no_eligible_merchant_offer"], eligibleMerchantIds: [],
   };
-  return delayedNoMatch(input.nowIso, [...reasons, "house_pick_unavailable"]);
+  return delayedNoMatch(input.receivedAt, [...reasons, "house_pick_unavailable"]);
 }
 export function routeDeliveryException(input: {
   readonly cause: "late" | "damage" | "wrong_address" | "recipient_unavailable";
